@@ -44,11 +44,18 @@ PYTHONPATH=src MPLCONFIGDIR=results/scratch/matplotlib \
   .venv/bin/python -m gridcast.experiments.export_predictions
 ```
 
-Re-export requires the original local prediction directory recorded in the
-manifest; no model is retrained. Full archives remain outside Git. The compact
-CSVs can be read directly from a fresh checkout. The
-[next-experiment plan](docs/NEXT_EXPERIMENTS.md) specifies pending classical,
-tuning, weather-availability, interval-calibration and neural comparisons.
+Re-export requires the original prediction directory recorded in the manifest.
+The compact export can be verified against the committed ERCOT snapshot from a
+fresh checkout. The Ridge 24-hour MAEs for the good, median-ranked and poor
+examples are 903.71, 2,002.78 and 7,036.82 MW, respectively.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_results \
+  --prediction-export results/prediction_exports/20261012T163902Z
+```
+
+With the full local archives present, use the same command without
+`--prediction-export` to check the historical evidence packages.
 
 The [weather and uncertainty study](docs/WEATHER_UNCERTAINTY_REPORT.md) adds
 explicit forecast-publication gating, labelled historical/oracle weather
@@ -156,8 +163,10 @@ ERCOT observations are revised historical data, without point-in-time revision
 archives or telemetry publication-delay modelling. Future observed-weather
 oracle results cannot be treated as operational forecasts. Seven-day forecast
 weather also falls short of the assumed publication delay at the 168-hour
-horizon. The completed no-weather comparison avoids those weather assumptions;
-full neural benchmark results are not reported here.
+horizon. The no-weather benchmark uses demand history and calendar information. In
+the [interval study](docs/INTERVAL_VALIDATION_REPORT.md), no 168-hour
+candidate passed the development coverage gate. The static 90% intervals
+covered 82.81% of eligible Ridge targets and 86.41% of LightGBM targets.
 
 The illustrative feeder does not represent a deployed grid, unbalanced
 three-phase behaviour or network contingencies. Its reference process rejects

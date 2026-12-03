@@ -211,3 +211,26 @@ is saved as `gridcast/exports/campaign_preflight_20261023T164856224063Z.json`.
 The six-fit pilot was not repeated, and no historical search or primary
 evaluation was launched. The next step remains a separate execution and
 resource-budget decision; preparation is not authorization.
+
+## December review and execution decision
+
+The original local reference files all passed approved hash, size, Parquet
+metadata and benchmark provenance checks. They remain ignored under
+`results/forecasting_baselines/20261012T093203Z/`. The approved hashes are in
+[`configs/approved_fair_reference.json`](../configs/approved_fair_reference.json).
+
+A fresh local no-fit preflight at clean commit
+`ebd42c1e64b4754a626b126c02f85705396caeef` verified the inputs but returned
+**BLOCKED**. The host is macOS, memory-pressure inspection was denied by the
+sandbox, and this local environment has Torch installed. Evidence is retained
+at `results/scratch/gridcast-closeout/local_preflight_ebd42c1.json`. The
+October Linux/Drive preflight above remains the most recent Linux result.
+The campaign supervisor, frozen grid and lockfile are unchanged from that run.
+
+On 4 December 2026 the user approved one attempt at the frozen limits after a
+fresh approved Linux preflight. The decision accepts the 40.97-minute
+LightGBM search proxy against its 30-minute cap. The 60-minute campaign cap
+and 2 GiB ceiling still apply. The accessible approved Linux CPU session and
+persistent output location are pending. The pilot was not repeated and this
+review executed zero campaign fits. Completion still requires 204 search
+and 32 primary fits plus the validated completion artifacts.
