@@ -53,7 +53,7 @@ def main():
     # Caller must additionally check competing jobs and memory on the target host.
     import torch
 
-    torch.set_num_threads(2)
+    torch.set_num_threads(1 if args.development_smoke else 2)
     torch.use_deterministic_algorithms(True)
     settings = TrainConfig(
         arch=args.arch,
