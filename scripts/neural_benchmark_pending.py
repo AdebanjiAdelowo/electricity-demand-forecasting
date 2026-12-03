@@ -75,6 +75,9 @@ def main():
         return model
 
     df = dataset.load()
+    if args.development_smoke:
+        warmup = folds[0].train_start - pd.Timedelta(hours=settings.lookback)
+        df = df[(df.index >= warmup) & (df.index < folds[0].test_end)]
     pred, timing = backtest.run_backtest(factory, df, folds, config.HEADLINE_HORIZONS)
     scored = backtest.scoreable(pred)
     ends = {fold.name: fold.test_end for fold in folds}
@@ -104,6 +107,9 @@ def main():
                 "versions": tracking.versions(),
                 "dataset_sha256": fingerprint(dataset.PROCESSED),
                 "timing": timing,
+                "training_history": {
+                    fold.name: model.history for fold, model in zip(folds, models, strict=True)
+                },
                 "folds": [tracking.fold_dict(f) for f in folds],
             },
             indent=2,
