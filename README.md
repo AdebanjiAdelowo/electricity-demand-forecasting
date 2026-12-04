@@ -32,6 +32,23 @@ splits, fingerprints, metric definitions, uncertainty intervals and seasonal
 error slices. Static conformal intervals undercovered at longer horizons;
 nominal coverage is not guaranteed for changing, dependent demand.
 
+### Tuned Ridge and LightGBM
+
+A matched-feature, no-weather study selected candidates on chronological
+development blocks and compared both models on identical forecast targets.
+Ridge had lower MAE at 1 hour, and LightGBM had lower MAE at 24, 48 and 168 hours.
+MAE and RMSE are in MW.
+
+| Horizon | Paired targets | Ridge MAE | LightGBM MAE | Ridge RMSE | LightGBM RMSE |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 17,492 | 307.84 | 321.54 | 420.13 | 435.84 |
+| 24 h | 17,400 | 2,251.32 | 2,189.56 | 3,150.35 | 3,158.84 |
+| 48 h | 17,304 | 3,251.07 | 3,162.16 | 4,371.90 | 4,409.43 |
+| 168 h | 16,824 | 4,184.99 | 3,932.32 | 5,504.86 | 5,276.05 |
+
+The [tuned comparison report](docs/FAIR_COMPARISON_RESULTS.md) gives the
+paired uncertainty estimates, runtime and reproducibility details.
+
 Saved row-level forecasts include issue time, target time and observed EIA
 demand. A [reviewed compact export](results/prediction_exports/20261012T163902Z/README.md)
 contains good, median-ranked and poor seven-day examples for Ridge and

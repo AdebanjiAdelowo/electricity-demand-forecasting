@@ -1,5 +1,8 @@
 # Supervised fair-comparison campaign preparation
 
+The full comparison finished on 4 December 2026. See the [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md)
+for metrics and verification. The preparation record below describes earlier work.
+
 ## Status and approval boundary
 
 The October 23 infrastructure implements the input, enforcement and persistence
@@ -230,7 +233,4 @@ The campaign supervisor, frozen grid and lockfile are unchanged from that run.
 On 4 December 2026 the user approved one attempt at the frozen limits after a
 fresh approved Linux preflight. The decision accepts the 40.97-minute
 LightGBM search proxy against its 30-minute cap. The 60-minute campaign cap
-and 2 GiB ceiling still apply. The accessible approved Linux CPU session and
-persistent output location are pending. The pilot was not repeated and this
-review executed zero campaign fits. Completion still requires 204 search
-and 32 primary fits plus the validated completion artifacts.
+and 2 GiB ceiling still apply. The [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) subsequently verified all 204 search fits, 32 primary fits and the completion artifacts.

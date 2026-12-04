@@ -72,7 +72,8 @@ pilot. No GPU is needed. Any new long point-model fit requires approval.
 
 ## Priority 2: fair Ridge versus LightGBM tuning
 
-**Preparation completed; full experiment pending separate approval.**
+**Full comparison complete.** See the [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) for the paired results.
+The preparation records below are historical.
 The [October 14 local preflight](FAIR_MODEL_COMPARISON_RESOURCE_PILOT.md)
 was blocked by host memory-pressure warning (dispatch level 2), with zero fits.
 On October 22, 2026 the authorized Colab CPU resource pilot completed all six
@@ -286,7 +287,7 @@ CSV in that disposable clone. The historical invocation without arguments
 verified four local evidence packages. The interval checker verified the
 completed interval package independently. Local Ruff passed, and the test suite
 passed with 203 non-neural cases, one Linux-only skip and five neural cases.
-The updated workflow still needs a hosted CI run.
+Hosted workflow results are recorded on the review pull request.
 
 ```sh
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_results \
@@ -328,12 +329,12 @@ The smoke metrics CSV SHA-256 is `1b97a77a9f01ed2427214614b9e8b013fd072893a48ac9
 No newer completed full neural benchmark or 168-hour interval evaluation was
 found in the local results and repository history.
 
-### Pending experiment execution
+### Completed tuned comparison
 
-The [fair comparison](FAIR_COMPARISON_CAMPAIGN_GUIDE.md) has verified original
-inputs and approval for one capped attempt after fresh Linux admission.
-The newer local preflight is blocked on macOS and the earlier Linux preflight
-remains conditional. No full campaign or partial fitting evidence was produced.
+The [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) verified 204 search fits and 32 primary
+fits and exported the run evidence.
+
+### Pending research
 
 For the full neural comparison, propose a serial Linux CPU allocation of two
 threads, 4 GiB peak RSS and 120 minutes total wall time. This is a proposed

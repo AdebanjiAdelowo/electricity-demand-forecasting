@@ -1,5 +1,8 @@
 # Full fair-comparison resource and execution review
 
+The full comparison finished on 4 December 2026. See the [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md)
+for metrics and verification. The preparation record below describes earlier work.
+
 Review date: 23 October 2026. Reviewed source: `64f53fbbe38d1f041024f24f400a63d4daf563c3`;
 experiment implementation remains identical to pilot commit `32be70b`.
 
