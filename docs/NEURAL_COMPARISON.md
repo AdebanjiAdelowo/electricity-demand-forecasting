@@ -41,7 +41,11 @@ Version 1 of `configs/neural_comparison.json` (SHA-256 `31f49659…f2a`) was
 committed in `4fb6073` before any primary neural fit. Version 1.1, SHA-256
 `a944f9e7fe54f876819af95d06efd0ac8ef01e7b0f1ad7301326116a73909475`, raises
 only the wall-time cap from 7,200 s to 14,400 s, at the user's request on
-5 December 2026, still before any primary fit. A test pins the current hash,
+5 December 2026, still before any primary fit. Version 1.2, SHA-256
+`3e0cc29f1d3e5012afa0f013560728df615fb2dc21566e434b06c4b18f6c0f29`, lowers only
+the process-tree RSS cap from 4,096 MiB to 3,584 MiB, at the user's request after
+the memory admission gate blocked the first launch, also before any primary fit.
+A test pins the current hash,
 and `protocol_problems` checks every rule against the executing code. Any rule
 change requires a new protocol version.
 
@@ -91,9 +95,9 @@ change requires a new protocol version.
 ## Execution plan and budget
 
 The plan has 24 fits in a fixed serial order: N-BEATS seeds 0, 1 and 2 over
-folds 1 to 4, then TCN seeds 0, 1 and 2. The budget is two Linux CPU threads, 4,096 MiB peak
+folds 1 to 4, then TCN seeds 0, 1 and 2. The budget is two Linux CPU threads, 3,584 MiB peak
 process-tree RSS and 14,400 s (240 minutes) of total wall time, including
-startup. Launch remains pending approval. A supervisor samples RSS every 0.5 s and
+startup. A supervisor samples RSS every 0.5 s and
 kills the worker's process group at either cap. The container runs with
 `--cpus 2 --memory 6g --memory-swap 6g`. The memory cap is enforced by the
 supervisor; the larger container limit satisfies the admission gate's 1 GiB

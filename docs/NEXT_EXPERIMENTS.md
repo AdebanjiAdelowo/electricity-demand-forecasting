@@ -344,7 +344,8 @@ On 5 December 2026 the saved smoke was re-verified from its predictions. Rules
 were frozen in `configs/neural_comparison.json` at
 `4fb60739f23ce296b85a4222f3a503c4f6429721`, before any primary neural fit.
 Version 1.1 (SHA-256 `a944f9e7…9475`) raises only the wall-time cap to
-240 minutes, also before any fit.
+240 minutes, and version 1.2 (SHA-256 `3e0cc29f…0f29`) lowers only the
+memory cap to 3,584 MiB, both before any fit.
 `gridcast.experiments.neural_campaign` adds a no-fit plan and preflight, a
 supervised serial executor with per-fit bundles, inspection and matched-key
 scoring. The local preflight passed every check except the intended macOS block.
@@ -353,7 +354,7 @@ Approval is needed for two things:
 
 1. Building the Linux image, which downloads about 3.15 GB of locked torch and
    CUDA wheels.
-2. Running the 24 fits under two threads, 4,096 MiB and 240 minutes.
+2. Running the 24 fits under two threads, 3,584 MiB and 240 minutes.
 
 A one-thread probe puts worst-case 20-epoch TCN training near 180 minutes,
 inside the cap; Linux throughput is not yet measured. See [the neural comparison](NEURAL_COMPARISON.md)

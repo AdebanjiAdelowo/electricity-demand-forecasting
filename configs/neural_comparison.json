@@ -1,6 +1,6 @@
 {
-  "protocol": "gridcast-neural-comparison-v1.1",
-  "revision_note": "v1.1 (5 December 2026, before any primary fit): wall-time cap raised from 7200 s to 14400 s at the user's request; no scientific rule changed.",
+  "protocol": "gridcast-neural-comparison-v1.2",
+  "revision_note": "v1.1 (5 December 2026, before any primary fit): wall-time cap raised from 7200 s to 14400 s at the user's request. v1.2 (5 December 2026, before any primary fit): process-tree RSS cap lowered from 4096 MiB to 3584 MiB at the user's request after the memory admission gate blocked the first launch; no scientific rule changed.",
   "status_note": "All four primary folds were inspected by earlier studies; results are exploratory, not an untouched holdout.",
   "dataset": {
     "processed_sha256": "1e3acfa6c4070d0dc69d6a2d854964f09afc42b3291221fda646c606249ca5ab",
@@ -62,9 +62,9 @@
     "order": "nbeats seeds 0,1,2 then tcn seeds 0,1,2; folds test1..test4 within each seed",
     "serial": true,
     "cpu_threads": 2,
-    "memory_mib": 4096,
+    "memory_mib": 3584,
     "wall_seconds": 14400,
-    "platform": "Linux container with --cpus 2 --memory 6g --memory-swap 6g; the 4096 MiB process-tree RSS supervisor cap is binding and the container limit leaves the 1 GiB admission margin",
+    "platform": "Linux container with --cpus 2 --memory 6g --memory-swap 6g; the 3584 MiB process-tree RSS supervisor cap is binding and the container limit leaves the 1 GiB admission margin",
     "on_cap": "stop, keep completed fit bundles, and require approval before any retry"
   }
 }
