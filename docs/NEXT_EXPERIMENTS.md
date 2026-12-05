@@ -2,10 +2,12 @@
 
 Priority 1 is **COMPLETED**, with development coverage failures and limited
 exploratory benefits documented in [the interval validation report](INTERVAL_VALIDATION_REPORT.md).
-Priority 2 **PREPARATION IS COMPLETED**; historical tuning and primary evaluation
-are **NOT EXECUTED**. Priorities 3–5 remain **PENDING**. No GPU,
-cloud job, paid API call or archive download was launched while preparing this
-plan. Runtime/storage estimates are planning ranges, not measurements.
+Its 168-hour later-window audit is **COMPLETED** and found no verifiable
+untouched window. Priority 2 is **COMPLETED** ([results](FAIR_COMPARISON_RESULTS.md)).
+Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
+([neural comparison](NEURAL_COMPARISON.md)).
+Priorities 3 and 4 remain **PENDING**. Runtime and storage estimates are planning
+ranges unless marked as measured.
 
 ## Shared protocol and acceptance gates
 
@@ -29,6 +31,7 @@ on them are exploratory, not untouched confirmatory evidence. Freeze the
 next protocol before scoring an independent later period. July–August 2026
 is present in the snapshot but was not part of the primary benchmark; verify
 its non-use and revisions before designating it as a secondary locked holdout.
+The December audit found it unsuitable; see the 168-hour interval evidence gap below.
 Do not describe revised retrospective EIA records as a point-in-time telemetry
 archive. No state-of-the-art claim is warranted without a directly comparable
 published dataset, horizon, information set and evaluation protocol.
@@ -334,19 +337,41 @@ found in the local results and repository history.
 The [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) verified 204 search fits and 32 primary
 fits and exported the run evidence.
 
-### Pending research
+### Neural comparison status
 
-For the full neural comparison, propose a serial Linux CPU allocation of two
-threads, 4 GiB peak RSS and 120 minutes total wall time. This is a proposed
-stop budget. The short smoke cannot estimate full-fold runtime. Use TCN and
-generic-basis N-BEATS-style models at width 32 and two layers or blocks, with
-pinball objectives and median point forecasts, three seeds (0, 1, 2), four
-primary folds, the four headline horizons, and at most 20 epochs with
-development-only early stopping. This gives 24 fits. Report matched-key
-MAE/RMSE, per-fold fit and inference times, training curves and seed variation.
-Point-loss arms require a separately defined objective and comparison. Full
-benchmark execution and any long or remote fit remain pending approval.
+**COMPLETED on 5 December 2026: 24 of 24 fits, no missing fit.** Rules were
+frozen in `configs/neural_comparison.json` before any primary fit. Version 1.1
+raised only the wall-time cap to 240 minutes, and version 1.2 (SHA-256
+`3e0cc29f…0f29`) lowered only the memory cap to 3,584 MiB after the admission
+gate blocked the first launch. Both changes came before any fit.
 
-The 168-hour interval selection remains frozen. See the
-[interval evidence review](INTERVAL_VALIDATION_REPORT.md#168-hour-evidence-review)
-for the remaining independent evaluation gap.
+The run at commit `09759e1` took 102 minutes on two Linux CPU threads with a
+peak sampled RSS of 1,444 MiB. An earlier attempt lost to a host restart after
+17 fits was rerun in full, and those 17 fits reproduced byte for byte.
+
+On matched keys, the TCN and the N-BEATS-style network had 1-hour MAEs of 577
+and 685 MW against Ridge's 308 MW. They were within about 2% of Ridge at 24
+and 48 hours. At 168 hours the N-BEATS-style network had an MAE of 3,965 MW,
+between LightGBM's 3,932 MW and Ridge's 4,185 MW. Half of the fits reached
+the 20-epoch limit. The comparison is exploratory because the folds were
+inspected earlier.
+
+### 168-hour interval evidence gap
+
+**COMPLETED as an audit; no fresh evaluation exists.** The selection remains
+frozen. July and August 2026 cannot serve as an untouched holdout for four
+reasons:
+
+- 1–7 July targets entered pooled October benchmark metrics.
+- Human access to the rest of the period cannot be excluded.
+- No forecast archive exists for the period.
+- A 54-day window has a 5–6 point coverage standard error against a ±2 point gate.
+
+The [interval evidence review](INTERVAL_VALIDATION_REPORT.md#later-window-audit-5-december-2026)
+lists what would resolve the gap.
+
+### Verification at this review
+
+At `4fb6073`, Ruff passed and the suite passed 212 non-neural tests with one
+Linux-only skip, plus 5 neural tests. Test counts for the results commit and
+hosted results are recorded on the review pull request.

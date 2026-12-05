@@ -49,6 +49,37 @@ MAE and RMSE are in MW.
 The [tuned comparison report](docs/FAIR_COMPARISON_RESULTS.md) gives the
 paired uncertainty estimates, runtime and reproducibility details.
 
+### No-weather TCN and N-BEATS-style networks
+
+A frozen protocol (`configs/neural_comparison.json`) defines a matched
+no-weather comparison of a TCN and a generic-basis N-BEATS-style network. Both
+use width 32, two layers or blocks, a 168-hour lookback, pinball loss with
+median point forecasts, seeds 0, 1 and 2, and at most 20 epochs. Early stopping
+uses only each fold's validation period. Scoring uses the same four folds and
+the `(fold, origin, horizon)` keys shared by every fit. With kernel 3 and
+dilations 1 and 2, the TCN's convolutions see the last 13 hours; the full
+window enters through level normalization. The
+[neural comparison](docs/NEURAL_COMPARISON.md) document gives the rules,
+resource caps and commands. Running the module without arguments prints the
+24-fit plan and fits nothing.
+
+All 24 fits ran on two Linux CPU threads and were scored on the same paired
+targets as the tuned models. The table gives MAE in MW as the mean over three
+seeds, with the seed standard deviation in brackets. Neither network matched
+the tuned models at 1 hour. Half of the fits reached the 20-epoch limit, and
+the folds were inspected by earlier studies, so the comparison is exploratory.
+
+| Horizon | N-BEATS-style | TCN | Ridge | LightGBM |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 h | 684.8 (30.6) | 577.1 (34.9) | 307.8 | 321.5 |
+| 24 h | 2,290.3 (28.9) | 2,276.4 (16.9) | 2,251.3 | 2,189.6 |
+| 48 h | 3,235.1 (30.8) | 3,250.8 (9.1) | 3,251.1 | 3,162.2 |
+| 168 h | 3,965.3 (25.3) | 4,227.9 (30.0) | 4,185.0 | 3,932.3 |
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.neural_campaign
+```
+
 Saved row-level forecasts include issue time, target time and observed EIA
 demand. A [reviewed compact export](results/prediction_exports/20261012T163902Z/README.md)
 contains good, median-ranked and poor seven-day examples for Ridge and
@@ -184,6 +215,11 @@ horizon. The no-weather benchmark uses demand history and calendar information. 
 the [interval study](docs/INTERVAL_VALIDATION_REPORT.md), no 168-hour
 candidate passed the development coverage gate. The static 90% intervals
 covered 82.81% of eligible Ridge targets and 86.41% of LightGBM targets.
+An audit of the snapshot's later months found no untouched window that could
+test this gate. Targets from 1 to 7 July 2026 entered pooled benchmark scores.
+On the inspected folds, 55-day coverage at 168 hours ranged from 61% to 97%,
+so a two-month window cannot resolve a 2-point coverage tolerance. A
+prospective, preregistered window of at least a year is required.
 
 The illustrative feeder does not represent a deployed grid, unbalanced
 three-phase behaviour or network contingencies. Its reference process rejects
