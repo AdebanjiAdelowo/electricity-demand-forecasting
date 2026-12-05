@@ -87,7 +87,7 @@ def test_inspect_and_score_use_matched_keys_and_label_partial_runs(tmp_path, mon
     assert check["status"] == "partial" and check["missing"] == ["tcn_s1_test1"]
     reference = tmp_path / "reference.parquet"
     base.drop(columns="block").assign(model="ridge", yhat=base.y + 5.0).to_parquet(reference)
-    result = nc.score(run, path, reference=reference, destination=tmp_path / "score")
+    result = nc.score(run, path, reference=str(reference), destination=tmp_path / "score")
     summary = pd.read_csv(tmp_path / "score" / "by_seed.csv")
     scored = base[(base.block == "test") & (base.target_time < folds[0].test_end)]
     expected = scored.groupby("h").size().to_dict()
@@ -125,6 +125,13 @@ def test_supervisor_stops_worker_at_caps(tmp_path, rss, wall, reason):
     )
     assert status["status"] == "terminated" and status["reason"].startswith(reason)
     assert json.loads((tmp_path / "supervisor.json").read_text())["status"] == "terminated"
+
+
+def test_supervisor_reports_a_clean_exit_when_rss_reads_zero_at_shutdown(tmp_path):
+    status = nc.supervise(
+        [sys.executable, "-c", "pass"], None, tmp_path, 4096, 60, rss=lambda pid: 0, poll=0.05
+    )
+    assert status["status"] == "exited" and status["exit_code"] == 0 and status["reason"] is None
 
 
 def test_run_fit_publishes_a_complete_bundle_with_full_coverage(frame, fold, tmp_path):

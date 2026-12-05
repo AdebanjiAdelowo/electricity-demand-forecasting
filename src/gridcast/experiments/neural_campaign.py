@@ -199,8 +199,12 @@ def supervise(command, env, run_dir, memory_mib, wall_seconds, rss=None, poll=0.
                 code = child.poll()
                 used = rss(child.pid) if code is None else 0
                 peak = max(peak, used)
-                if code is None and used <= 0 and child.poll() is None:
-                    reason = "process-tree RSS sensor unavailable"
+                if code is None and used <= 0:
+                    # A worker that is shutting down reads as zero RSS before it can be reaped.
+                    try:
+                        code = child.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        reason = "process-tree RSS sensor unavailable"
                 elif peak >= memory_mib * resources.MIB:
                     reason = "process-tree RSS reached memory cap"
                 elif time.monotonic() - started >= wall_seconds:
@@ -528,7 +532,7 @@ def score(run_dir, protocol_path=PROTOCOL, reference=None, destination=None) -> 
         ref = scoreable(ref.assign(block="test"), ends)
         keys = pred[KEY].drop_duplicates()
         ref = ref.merge(keys, on=KEY)
-        record["reference"] = {"path": str(reference), "sha256": fingerprint(reference)}
+        record["reference"] = {"path": str(reference), "sha256": fingerprint(Path(reference))}
         record["reference_keys_per_horizon"] = {m: _counts(g) for m, g in ref.groupby("model")}
         tables["reference"] = _metrics(ref, ["model", "h"])
     for name, table in tables.items():

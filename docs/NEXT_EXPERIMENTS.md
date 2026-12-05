@@ -4,8 +4,8 @@ Priority 1 is **COMPLETED**, with development coverage failures and limited
 exploratory benefits documented in [the interval validation report](INTERVAL_VALIDATION_REPORT.md).
 Its 168-hour later-window audit is **COMPLETED** and found no verifiable
 untouched window. Priority 2 is **COMPLETED** ([results](FAIR_COMPARISON_RESULTS.md)).
-For Priority 5, the protocol and runner are **COMPLETED**, and the 24-fit primary
-comparison is **PENDING APPROVAL** ([neural comparison](NEURAL_COMPARISON.md)).
+Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
+([neural comparison](NEURAL_COMPARISON.md)).
 Priorities 3 and 4 remain **PENDING**. Runtime and storage estimates are planning
 ranges unless marked as measured.
 
@@ -339,26 +339,22 @@ fits and exported the run evidence.
 
 ### Neural comparison status
 
-**PARTIAL: smoke verified, protocol frozen, primary fits pending approval.**
-On 5 December 2026 the saved smoke was re-verified from its predictions. Rules
-were frozen in `configs/neural_comparison.json` at
-`4fb60739f23ce296b85a4222f3a503c4f6429721`, before any primary neural fit.
-Version 1.1 (SHA-256 `a944f9e7…9475`) raises only the wall-time cap to
-240 minutes, and version 1.2 (SHA-256 `3e0cc29f…0f29`) lowers only the
-memory cap to 3,584 MiB, both before any fit.
-`gridcast.experiments.neural_campaign` adds a no-fit plan and preflight, a
-supervised serial executor with per-fit bundles, inspection and matched-key
-scoring. The local preflight passed every check except the intended macOS block.
+**COMPLETED on 5 December 2026: 24 of 24 fits, no missing fit.** Rules were
+frozen in `configs/neural_comparison.json` before any primary fit. Version 1.1
+raised only the wall-time cap to 240 minutes, and version 1.2 (SHA-256
+`3e0cc29f…0f29`) lowered only the memory cap to 3,584 MiB after the admission
+gate blocked the first launch. Both changes came before any fit.
 
-Approval is needed for two things:
+The run at commit `09759e1` took 102 minutes on two Linux CPU threads with a
+peak sampled RSS of 1,444 MiB. An earlier attempt lost to a host restart after
+17 fits was rerun in full, and those 17 fits reproduced byte for byte.
 
-1. Building the Linux image, which downloads about 3.15 GB of locked torch and
-   CUDA wheels.
-2. Running the 24 fits under two threads, 3,584 MiB and 240 minutes.
-
-A one-thread probe puts worst-case 20-epoch TCN training near 180 minutes,
-inside the cap; Linux throughput is not yet measured. See [the neural comparison](NEURAL_COMPARISON.md)
-for the plan, risks and commands.
+On matched keys, the TCN and the N-BEATS-style network had 1-hour MAEs of 577
+and 685 MW against Ridge's 308 MW. They were within about 2% of Ridge at 24
+and 48 hours. At 168 hours the N-BEATS-style network had an MAE of 3,965 MW,
+between LightGBM's 3,932 MW and Ridge's 4,185 MW. Half of the fits reached
+the 20-epoch limit. The comparison is exploratory because the folds were
+inspected earlier.
 
 ### 168-hour interval evidence gap
 
@@ -377,5 +373,5 @@ lists what would resolve the gap.
 ### Verification at this review
 
 At `4fb6073`, Ruff passed and the suite passed 212 non-neural tests with one
-Linux-only skip, plus 5 neural tests. Hosted results are recorded on the review
-pull request.
+Linux-only skip, plus 5 neural tests. Test counts for the results commit and
+hosted results are recorded on the review pull request.

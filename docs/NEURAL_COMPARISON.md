@@ -6,10 +6,10 @@
 | Protocol freeze, runner, scorer and tests | **COMPLETED** at `4fb60739f23ce296b85a4222f3a503c4f6429721` |
 | Local no-fit preflight | **COMPLETED**; blocked by design on macOS |
 | Linux environment build and Linux preflight | **COMPLETED** 5 December 2026 (approved); preflight READY |
-| 24-fit primary comparison | **APPROVED, NOT STARTED**: memory admission gate blocked launch; zero fits |
+| 24-fit primary comparison | **COMPLETED** 5 December 2026 under protocol v1.2: 24 of 24 fits, full coverage |
 
-No neural primary-fold metric exists yet. The tables to be reported are
-defined below; none is filled from partial or projected evidence.
+All 24 fits completed in one uninterrupted run and were scored on matched
+keys. See [Results](#results).
 
 ## Development smoke verification
 
@@ -118,6 +118,9 @@ N-BEATS-style fits and whole TCN seeds already completed. The Linux preflight's 
 (`--probe-batches 5`) gives a projection; a warning appears above 80% of the cap,
 and execution then requires `--accept-warnings`.
 
+Measured outcome: the completed run used 6,141 s (102 minutes) including
+startup, with TCN training at 5,858 s in total. See [Results](#results).
+
 ### Environment
 
 The locked `deep` extra on Linux pulls torch 2.14.1 plus CUDA toolkit, cuDNN,
@@ -143,7 +146,7 @@ A first attempt with the timing probe segfaulted (exit 139) when torch ran two
 macOS threads. That matches the earlier smoke crash and is why the probe is
 defined for Linux. A one-thread probe supplied the timings above.
 
-## Linux preflight and first launch attempt (5 December 2026)
+## Linux preflight and launch attempts (5 December 2026)
 
 The approved image `gridcast-neural:ef7cb257fcf448853f6c7f5b5ef95ce63a6aca07`
 (9.83 GB) was built from a bundle of the review branch with the locked `deep`
@@ -161,9 +164,43 @@ containers. **Zero fits ran.** Evidence:
 `results/neural_campaign/evidence-ef7cb25…/` (`linux-preflight.json`,
 `attempt1-not-started.json`, `image-build.log`).
 
+**Protocol v1.2 image.** Commit `09759e1939d9789a69594089e037e2c6673d024c`
+lowers only the memory cap. Its image was layered on the approved image by
+`update.Dockerfile` (kept with the evidence). The layer checks out the new commit
+from a bundle, requires a clean tree and an unchanged `uv.lock` and
+`pyproject.toml`, and runs `uv sync --frozen --offline`, so no package was
+downloaded again.
+
+**Attempt 2 (interrupted).** Run `neural_campaign_20261205T202731420684Z`
+passed admission (4,314 MiB available against 3,896 MiB required) and
+completed 17 fits. The macOS host then restarted during `tcn_s1_test2`, which
+stopped Docker. This was not a cap stop: the supervisor record stayed
+`incomplete`. The 17 bundles pass the hash check and are kept, unscored, in
+`attempt2-interrupted.json` and the run directory. The user approved a full
+rerun because the runner has no resume step.
+
+**Attempt 3 (complete).** Run `neural_campaign_20261205T212614095887Z` started
+at 21:26 UTC and finished all 24 fits at 23:08 UTC. The worker exited with code
+0 after writing `worker_finished.json`, and inspection reported 24 of 24
+complete bundles with full expected-key coverage. Wall time was 6,141 s against
+the 14,400 s cap. The supervisor's sampled peak process-tree RSS was 1,444 MiB
+against the 3,584 MiB cap, and the largest per-fit RSS was 1,433 MiB.
+
+The supervisor record reads `terminated` with reason `process-tree RSS sensor
+unavailable`. This label is a shutdown race, not a cap stop: the label was
+written 4 s after `worker_finished.json`, while the exiting worker briefly
+read as zero RSS, and the exit code is 0 rather than a kill signal. The commit that adds these results
+changes the supervisor to wait up to 5 s for a worker reading zero RSS to exit
+before using that label, with a regression test. The recorded evidence is left
+unchanged.
+
+**Reproducibility.** The 17 fits that ran in both attempts 2 and 3 produced
+byte-identical `predictions.parquet` files, covering all 12 N-BEATS-style fits
+and five TCN fits.
+
 ## Commands
 
-Run the Linux steps from the repository root. They are not authorized yet.
+Run the Linux steps from the repository root. They were run under the approval recorded above.
 
 ```sh
 C=$(git rev-parse HEAD)
@@ -184,6 +221,7 @@ docker run --rm --cpus 2 --memory 6g --memory-swap 6g -v "$E":/evidence gridcast
 Inspection and scoring after a run:
 
 ```sh
+RUN_DIR=results/neural_campaign/evidence-09759e1939d9789a69594089e037e2c6673d024c/neural_campaign_20261205T212614095887Z
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.neural_campaign inspect --run-dir "$RUN_DIR"
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.neural_campaign score --run-dir "$RUN_DIR" \
   --reference results/scratch/gridcast-closeout/vm-b7e2347/evidence/fair_campaign_20261203T233545447613Z/experiment/evaluation_predictions.parquet
@@ -194,6 +232,86 @@ frozen plan and fits nothing.
 
 ## Results
 
-**Not available.** Matched-key MAE and RMSE by architecture, seed and horizon,
-per-fold fit and inference times, training histories and seed variation will
-be added here after an approved run. Any missing fit will be listed.
+Run `neural_campaign_20261205T212614095887Z` at commit
+`09759e1939d9789a69594089e037e2c6673d024c`, protocol v1.2
+(`3e0cc29f…0f29`), processed snapshot `1e3acfa6…a5ab`, `uv.lock`
+`cdb4de09…c8`, torch 2.14.1 and Python 3.12.16 on two Linux CPU threads.
+All 24 fits are present; no fit is missing. Scores come from
+`score/` in the run directory (SHA-256: `summary.csv` `3890d2fe…b3a8`,
+`by_seed.csv` `1c3c9382…0d5b`, `by_fold.csv` `b4cce359…9776`,
+`reference.csv` `d5bf69ac…f87d`, `timings.csv` `3fcb1b48…eac4`,
+`history.csv` `c6cc9a78…6425`, `score.json` `16582263…a6af`).
+
+### Matched-key accuracy
+
+Every fit and both reference models are scored on the same keys: 17,492,
+17,400, 17,304 and 16,824 test targets at 1, 24, 48 and 168 hours. These are
+the same paired-target counts as the tuned Ridge and LightGBM comparison.
+Values are MAE and RMSE in MW, as the mean over three seeds with the seed
+standard deviation in brackets.
+
+| Horizon | N-BEATS-style MAE | TCN MAE | Ridge MAE | LightGBM MAE |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 h | 684.8 (30.6) | 577.1 (34.9) | 307.8 | 321.5 |
+| 24 h | 2,290.3 (28.9) | 2,276.4 (16.9) | 2,251.3 | 2,189.6 |
+| 48 h | 3,235.1 (30.8) | 3,250.8 (9.1) | 3,251.1 | 3,162.2 |
+| 168 h | 3,965.3 (25.3) | 4,227.9 (30.0) | 4,185.0 | 3,932.3 |
+
+| Horizon | N-BEATS-style RMSE | TCN RMSE | Ridge RMSE | LightGBM RMSE |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 h | 895.1 (37.0) | 749.7 (42.4) | 420.1 | 435.8 |
+| 24 h | 3,297.2 (33.2) | 3,283.5 (18.2) | 3,150.3 | 3,158.8 |
+| 48 h | 4,530.6 (59.6) | 4,529.0 (1.0) | 4,371.9 | 4,409.4 |
+| 168 h | 5,363.7 (37.8) | 5,685.5 (28.8) | 5,504.9 | 5,276.0 |
+
+Per seed (MAE / RMSE, MW):
+
+| Model | Seed | 1 h | 24 h | 48 h | 168 h |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| N-BEATS-style | 0 | 720.1 / 937.0 | 2,274.9 / 3,294.1 | 3,246.5 / 4,539.5 | 3,987.7 / 5,402.9 |
+| N-BEATS-style | 1 | 668.7 / 881.2 | 2,323.7 / 3,331.8 | 3,258.7 / 4,585.1 | 3,937.8 / 5,327.4 |
+| N-BEATS-style | 2 | 665.6 / 867.0 | 2,272.3 / 3,265.6 | 3,200.2 / 4,467.0 | 3,970.3 / 5,360.9 |
+| TCN | 0 | 550.1 / 720.4 | 2,271.6 / 3,278.4 | 3,246.0 / 4,530.0 | 4,260.5 / 5,714.4 |
+| TCN | 1 | 564.9 / 730.3 | 2,262.4 / 3,268.4 | 3,245.2 / 4,528.1 | 4,201.6 / 5,656.9 |
+| TCN | 2 | 616.5 / 798.4 | 2,295.1 / 3,303.7 | 3,261.3 / 4,528.9 | 4,221.5 / 5,685.1 |
+
+Seed ranges (max minus min MAE) are 55, 51, 58 and 50 MW for the
+N-BEATS-style network and 66, 33, 16 and 59 MW for the TCN at 1, 24, 48 and
+168 hours.
+
+### Reading the results
+
+- Neither network approaches the tuned models at 1 hour. The TCN's MAE is
+  about 1.9 times Ridge's, and the N-BEATS-style network's about 2.2 times.
+- At 24 and 48 hours both networks are within roughly 2% of Ridge's MAE and
+  above LightGBM's. At 168 hours the N-BEATS-style network's MAE is between
+  LightGBM's and Ridge's, and the TCN's is above both.
+- The TCN beats the N-BEATS-style network at 1 hour on every seed. At 168
+  hours the order reverses on every seed.
+- Ridge and LightGBM are context only. No paired uncertainty was computed
+  between the networks and the reference, and the folds were inspected by
+  earlier studies, so these comparisons are exploratory and support no
+  ranking claim.
+
+### Training histories and stopping
+
+| Model | Fits reaching 20 epochs | Mean epochs | Total fit time | Mean fit time | Mean inference time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| N-BEATS-style | 6 of 12 | 18.3 | 254 s | 21 s | 0.08 s |
+| TCN | 6 of 12 | 16.2 | 5,858 s | 488 s | 0.61 s |
+
+Mean fit time per fold, in seconds:
+
+| Model | test1 | test2 | test3 | test4 |
+| --- | ---: | ---: | ---: | ---: |
+| N-BEATS-style | 19 | 23 | 19 | 24 |
+| TCN | 509 | 394 | 583 | 467 |
+
+Half of the fits stopped at the 20-epoch limit rather than by early stopping.
+In 6 of those 12, the best validation pinball loss came in one of the last two
+epochs, so some fits were still improving when the protocol stopped them. This
+is reported, not corrected. Per-epoch training and validation pinball loss for
+every fit are in `history.csv`, and per-fit times, epochs, best validation loss
+and parameter counts (84,312 for N-BEATS-style, 13,097 for the TCN) are in
+`timings.csv`. Fit times include contention from other workloads on the host
+and are not a throughput benchmark.

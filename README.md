@@ -49,7 +49,7 @@ MAE and RMSE are in MW.
 The [tuned comparison report](docs/FAIR_COMPARISON_RESULTS.md) gives the
 paired uncertainty estimates, runtime and reproducibility details.
 
-### Neural comparison design
+### No-weather TCN and N-BEATS-style networks
 
 A frozen protocol (`configs/neural_comparison.json`) defines a matched
 no-weather comparison of a TCN and a generic-basis N-BEATS-style network. Both
@@ -62,6 +62,19 @@ window enters through level normalization. The
 [neural comparison](docs/NEURAL_COMPARISON.md) document gives the rules,
 resource caps and commands. Running the module without arguments prints the
 24-fit plan and fits nothing.
+
+All 24 fits ran on two Linux CPU threads and were scored on the same paired
+targets as the tuned models. The table gives MAE in MW as the mean over three
+seeds, with the seed standard deviation in brackets. Neither network matched
+the tuned models at 1 hour. Half of the fits reached the 20-epoch limit, and
+the folds were inspected by earlier studies, so the comparison is exploratory.
+
+| Horizon | N-BEATS-style | TCN | Ridge | LightGBM |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 h | 684.8 (30.6) | 577.1 (34.9) | 307.8 | 321.5 |
+| 24 h | 2,290.3 (28.9) | 2,276.4 (16.9) | 2,251.3 | 2,189.6 |
+| 48 h | 3,235.1 (30.8) | 3,250.8 (9.1) | 3,251.1 | 3,162.2 |
+| 168 h | 3,965.3 (25.3) | 4,227.9 (30.0) | 4,185.0 | 3,932.3 |
 
 ```sh
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.neural_campaign
