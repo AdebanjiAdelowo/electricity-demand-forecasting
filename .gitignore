@@ -17,6 +17,8 @@ results/weather_uncertainty/
 results/neural_benchmarks/
 results/neural_campaign/
 results/holdout_audit/
+results/classical_campaign/
+results/weather_archive_audit/
 results/predictions/
 results/tables/
 results/runs/
