@@ -10,7 +10,7 @@ from gridcast.experiments import neural_campaign as nc
 from gridcast.experiments.revalidate import fingerprint
 
 # Recorded in the reports before primary execution; any rule change needs a new protocol version.
-FROZEN_PROTOCOL_SHA256 = "31f496592c94efca8f9f40d794cb94b3cc604b873d2eb2a607995b73e6003f2a"
+FROZEN_PROTOCOL_SHA256 = "a944f9e7fe54f876819af95d06efd0ac8ef01e7b0f1ad7301326116a73909475"
 
 
 def test_protocol_is_frozen_and_matches_the_code():
@@ -21,7 +21,7 @@ def test_protocol_is_frozen_and_matches_the_code():
     assert len(items) == 24 and len({i["identity"] for i in items}) == 24
     assert [i["arch"] for i in items[:12]] == ["nbeats"] * 12 and items[12]["identity"] == "tcn_s0_test1"
     assert (protocol["execution"]["cpu_threads"], protocol["execution"]["memory_mib"]) == (2, 4096)
-    assert protocol["execution"]["wall_seconds"] == 7200 and protocol["training"]["epochs"] == 20
+    assert protocol["execution"]["wall_seconds"] == 14400 and protocol["training"]["epochs"] == 20
 
 
 def test_protocol_problems_catch_a_changed_rule():

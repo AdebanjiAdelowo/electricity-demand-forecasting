@@ -37,9 +37,11 @@ retained Linux campaign evidence.
 
 ## Frozen protocol
 
-`configs/neural_comparison.json`, SHA-256
-`31f496592c94efca8f9f40d794cb94b3cc604b873d2eb2a607995b73e6003f2a`, was
-committed in `4fb6073` before any primary neural fit. A test pins this hash,
+Version 1 of `configs/neural_comparison.json` (SHA-256 `31f49659…f2a`) was
+committed in `4fb6073` before any primary neural fit. Version 1.1, SHA-256
+`a944f9e7fe54f876819af95d06efd0ac8ef01e7b0f1ad7301326116a73909475`, raises
+only the wall-time cap from 7,200 s to 14,400 s, at the user's request on
+5 December 2026, still before any primary fit. A test pins the current hash,
 and `protocol_problems` checks every rule against the executing code. Any rule
 change requires a new protocol version.
 
@@ -89,9 +91,9 @@ change requires a new protocol version.
 ## Execution plan and budget
 
 The plan has 24 fits in a fixed serial order: N-BEATS seeds 0, 1 and 2 over
-folds 1 to 4, then TCN seeds 0, 1 and 2. The proposed budget, still pending
-approval, is two Linux CPU threads, 4,096 MiB peak process-tree RSS and 7,200 s
-of total wall time, including startup. A supervisor samples RSS every 0.5 s and
+folds 1 to 4, then TCN seeds 0, 1 and 2. The budget is two Linux CPU threads, 4,096 MiB peak
+process-tree RSS and 14,400 s (240 minutes) of total wall time, including
+startup. Launch remains pending approval. A supervisor samples RSS every 0.5 s and
 kills the worker's process group at either cap. The container runs with
 `--cpus 2 --memory 6g --memory-swap 6g`. The memory cap is enforced by the
 supervisor; the larger container limit satisfies the admission gate's 1 GiB
@@ -105,9 +107,10 @@ per 512-window TCN training batch and 0.003 s for N-BEATS-style. The folds have
 across the four folds. At 20 epochs and three seeds, the worst-case TCN training
 time is about 10,780 s (180 minutes) on one thread, against about 110 s for
 N-BEATS-style. Two Linux threads and early stopping are both expected to reduce
-this, but neither effect is measured. The 120-minute cap may therefore stop the
-run during the TCN fits. The fixed order then keeps all N-BEATS-style fits and
-whole TCN seeds already completed. The Linux preflight's probe
+this, but neither effect is measured. The one-thread worst case fits inside the
+240-minute cap with about 60 minutes to spare, but slower Linux throughput could
+still stop the run during the TCN fits. The fixed order then keeps all
+N-BEATS-style fits and whole TCN seeds already completed. The Linux preflight's probe
 (`--probe-batches 5`) gives a projection; a warning appears above 80% of the cap,
 and execution then requires `--accept-warnings`.
 
