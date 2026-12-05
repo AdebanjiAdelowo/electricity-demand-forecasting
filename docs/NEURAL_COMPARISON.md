@@ -5,8 +5,8 @@
 | Development smoke (one TCN fit) | **COMPLETED**, re-verified 5 December 2026 |
 | Protocol freeze, runner, scorer and tests | **COMPLETED** at `4fb60739f23ce296b85a4222f3a503c4f6429721` |
 | Local no-fit preflight | **COMPLETED**; blocked by design on macOS |
-| Linux environment build and Linux preflight | **PENDING APPROVAL** (about 3.2 GB locked download) |
-| 24-fit primary comparison | **PENDING APPROVAL**; no fit executed, no result to report |
+| Linux environment build and Linux preflight | **COMPLETED** 5 December 2026 (approved); preflight READY |
+| 24-fit primary comparison | **APPROVED, NOT STARTED**: memory admission gate blocked launch; zero fits |
 
 No neural primary-fold metric exists yet. The tables to be reported are
 defined below; none is filled from partial or projected evidence.
@@ -138,6 +138,24 @@ The record is `results/scratch/neural-closeout/local-preflight-4fb6073….json`.
 A first attempt with the timing probe segfaulted (exit 139) when torch ran two
 macOS threads. That matches the earlier smoke crash and is why the probe is
 defined for Linux. A one-thread probe supplied the timings above.
+
+## Linux preflight and first launch attempt (5 December 2026)
+
+The approved image `gridcast-neural:ef7cb257fcf448853f6c7f5b5ef95ce63a6aca07`
+(9.83 GB) was built from a bundle of the review branch with the locked `deep`
+extra. Inside a container limited to 2 CPUs and 6 GiB, the Linux preflight
+returned READY with no blocking item or warning. It verified the clean commit,
+protocol `a944f9e7…9475`, torch 2.14.1 on Python 3.12.16 and the snapshot.
+The probe measured 0.176 s per TCN batch and 0.003 s per N-BEATS-style batch on
+two threads, projecting at most 6,747 s of training for all 24 fits.
+
+The first `execute` call re-ran admission and stopped before starting the
+worker. Effective available memory was 4,332 MiB against a required 4,404 MiB:
+the 4,096 MiB cap, minus 716 MiB current RSS, plus the 1,024 MiB margin.
+The Docker VM has 8 GB and was shared with another project's running
+containers. **Zero fits ran.** Evidence:
+`results/neural_campaign/evidence-ef7cb25…/` (`linux-preflight.json`,
+`attempt1-not-started.json`, `image-build.log`).
 
 ## Commands
 
