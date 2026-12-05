@@ -462,3 +462,75 @@ that period. It remains a candidate for a separately registered evaluation.
 No revised policy was evaluated. Confirmatory evidence requires an evaluation
 window with verified access history, causally produced point forecasts and
 feedback availability, and a policy frozen before examining its outcomes.
+
+### Later-window audit (5 December 2026)
+
+**Status: COMPLETED. No suitable untouched window could be verified, so no
+revised 168-hour policy was registered or evaluated.** The frozen finding is
+unchanged: no candidate passed the development coverage gate at 168 hours, and
+static intervals remain the policy there. The audit read timestamps of saved
+forecasts and the raw workbook, plus coverage on the already inspected primary
+folds. It computed no forecast, residual or interval outcome for any target
+on or after 1 July 2026.
+
+Findings:
+
+1. **Provenance.** The processed snapshot (`eia930-TEX+openmeteo@2026-10-10`,
+   SHA-256 `1e3acfa6…a5ab`) runs to 2026-08-31 23:00 UTC. It was built on
+   10 October 2026 from one retrospective EIA-930 workbook (SHA-256 `ff4f90c6…3af34073`).
+   That workbook extends to 2026-10-10 05:00 UTC. Its 942 rows from 1 September
+   were excluded by design as still under revision. No point-in-time revision
+   archive exists, so any later window would evaluate revised records, not
+   telemetry available at the time.
+2. **Access history.** No saved forecast in `results/` has an origin on or after
+   1 July 2026. However, 21 prediction files contain test-block targets from
+   1 to 7 July 2026 (latest 2026-07-07 23:00 UTC), from late-June origins at long
+   horizons. The October benchmark scorer (`report.load_scored`) and the
+   probabilistic study do not cap targets at the fold end. Their pooled point
+   and conformal-interval metrics therefore included those July targets. The
+   interval-validation, tuned-comparison and weather-uncertainty scorers do cap
+   targets. The audit found no repository code that scored July or August 2026
+   otherwise. The API, dashboard and copilot can serve the whole snapshot,
+   though, and no access log exists. Human viewing of July and August data can
+   therefore be neither confirmed nor excluded. The earliest target hour free of
+   recorded interval-outcome exposure is 2026-07-08 00:00 UTC.
+3. **Forecast archive and feedback.** No point-forecast or feedback archive
+   exists for origins after June 2026. Causal forecasts could be produced
+   retrospectively with frozen recipes under a declared observation delay.
+   They would be reconstructed, not archived, forecasts, and the real EIA
+   publication delay is unverified.
+4. **Statistical power.** The window from 8 July to 31 August holds about 54 days
+   of targets, all in one season. On the already inspected folds, static 168-hour
+   90% coverage in non-overlapping runs of 55 days ranged from 61.3% to 96.3%
+   for Ridge and from 70.4% to 97.4% for LightGBM. The median within-run
+   moving-block bootstrap standard error (7-day blocks) was 6.1 and
+   5.2 percentage points. A ±2 percentage-point coverage gate cannot be tested
+   on such a window. The development failure was also seasonal, so one summer
+   window cannot show that it is resolved.
+
+July and August 2026 therefore qualify as neither a confirmatory holdout nor a
+fresh evaluation, and the inspected folds through June 2026 remain exploratory.
+Resolving the gap needs four things:
+
+- A revised 168-hour policy selected on development data only, then registered
+  with its evaluation dates, coverage gate, Winkler scoring, observation delay,
+  handling of unissued intervals and comparison rules.
+- A prospective window of at least 12 months that starts no earlier than
+  2026-07-08 00:00 UTC. A year gives roughly a 2-point bootstrap standard error
+  and covers every season.
+- A new EIA-930 workbook downloaded after that window's revisions settle, with
+  the scored window's data kept out of every dashboard, copilot and analysis
+  until the evaluation runs.
+- An approved compute and storage budget. Post-processing alone needs minutes;
+  refitting point models for the new window would need its own approval.
+
+The workbook is about 32 MB, below the approval threshold. A new download still
+changes the dataset version and needs approval as a protocol change.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.holdout_audit
+```
+
+The audit record is `results/holdout_audit/20261205T160930Z/audit.json`
+(outside Git), produced from committed source `4fb6073` and identical to a first pre-commit run. The interval archive it
+read has SHA-256 `73fef7e71f3cc8554f85b9d04036620b1105a574ef0be14a92573874a534e866`.
