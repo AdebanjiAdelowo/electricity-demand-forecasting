@@ -1,0 +1,69 @@
+{
+  "protocol": "gridcast-neural-comparison-v1",
+  "status_note": "All four primary folds were inspected by earlier studies; results are exploratory, not an untouched holdout.",
+  "dataset": {
+    "processed_sha256": "1e3acfa6c4070d0dc69d6a2d854964f09afc42b3291221fda646c606249ca5ab",
+    "lock_sha256": "cdb4de095c4cf2f0de947f0fe6258f49b96d4d1fdff082566fca2d6af07ab2c8"
+  },
+  "features": {
+    "weather": false,
+    "lookback_hours": 168,
+    "past_inputs": ["demand / level", "hour_sin", "hour_cos", "dow_sin", "dow_cos", "is_offday"],
+    "future_inputs": ["hour_sin", "hour_cos", "dow_sin", "dow_cos", "is_offday", "is_holiday", "doy_sin", "doy_cos"],
+    "level": "mean demand of the 168 hours ending at the origin; inputs and targets are divided by it",
+    "window_rule": "the demand window ends at the origin hour; no value after the origin enters an input"
+  },
+  "architectures": {
+    "tcn": {"hidden": 32, "layers": 2, "kernel": 3, "dropout": 0.1, "dilations": [1, 2], "receptive_field_hours": 13},
+    "nbeats": {"hidden": 32, "layers": 2, "depth": 3, "basis": "generic"}
+  },
+  "loss": {
+    "objective": "mean pinball loss over all horizons and quantile levels",
+    "quantiles": [0.025, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.975],
+    "point_forecast": "0.5 quantile after sorting the predicted quantiles"
+  },
+  "training": {
+    "epochs": 20,
+    "patience": 3,
+    "min_delta": 1e-06,
+    "batch_size": 512,
+    "lr": 0.001,
+    "weight_decay": 1e-05,
+    "gradient_clip_norm": 1.0,
+    "scheduler": "ReduceLROnPlateau(factor=0.5, patience=1) on validation pinball",
+    "restore": "best validation state",
+    "torch_threads": 2,
+    "deterministic_algorithms": true,
+    "seeds": [0, 1, 2]
+  },
+  "splits": {
+    "horizons": [1, 24, 48, 168],
+    "folds": {
+      "test1": {"train_start": "2015-08-01", "val_start": "2024-01-01", "cal_start": "2024-04-01", "test_start": "2024-07-01", "test_end": "2025-01-01"},
+      "test2": {"train_start": "2015-08-01", "val_start": "2024-07-03", "cal_start": "2024-10-02", "test_start": "2025-01-01", "test_end": "2025-07-01"},
+      "test3": {"train_start": "2015-08-01", "val_start": "2024-12-31", "cal_start": "2025-04-01", "test_start": "2025-07-01", "test_end": "2026-01-01"},
+      "test4": {"train_start": "2015-08-01", "val_start": "2025-07-03", "cal_start": "2025-10-02", "test_start": "2026-01-01", "test_end": "2026-07-01"}
+    },
+    "training_origins": "origin in [train_start, val_start) and origin + 168 h < val_start",
+    "early_stopping_origins": "origin in [val_start, cal_start) and origin + 168 h < cal_start",
+    "training_targets": "repaired (imputed) demand values are kept as training targets, as in the existing neural implementation; they are excluded from scoring",
+    "never_fit": "calibration and test blocks"
+  },
+  "scoring": {
+    "rows": "block == test, origin in [test_start, test_end), target_time < test_end, target not imputed, finite actual and forecast",
+    "matched_keys": "per horizon, the (fold, origin, h) keys scoreable in every completed fit of both architectures and all seeds",
+    "metrics": ["MAE (MW)", "RMSE (MW)"],
+    "seed_variation": "per architecture and horizon: mean, standard deviation and range of seed-level MAE and RMSE",
+    "reference": "tuned Ridge and LightGBM primary predictions from fair_campaign_20261203T233545447613Z, scored on the intersection with the neural matched keys; context only, not used for any choice",
+    "missing_fits": "reported as missing; matched keys are formed from completed fits only and the result is labelled partial"
+  },
+  "execution": {
+    "order": "nbeats seeds 0,1,2 then tcn seeds 0,1,2; folds test1..test4 within each seed",
+    "serial": true,
+    "cpu_threads": 2,
+    "memory_mib": 4096,
+    "wall_seconds": 7200,
+    "platform": "Linux container with --cpus 2 --memory 6g --memory-swap 6g; the 4096 MiB process-tree RSS supervisor cap is binding and the container limit leaves the 1 GiB admission margin",
+    "on_cap": "stop, keep completed fit bundles, and require approval before any retry"
+  }
+}
