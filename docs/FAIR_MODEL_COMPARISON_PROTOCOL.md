@@ -1,8 +1,10 @@
 # Fair Ridge versus LightGBM comparison protocol
 
+The full comparison finished on 4 December 2026. See the [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md)
+for metrics and verification. The preparation record below describes earlier work.
+
 ## Status and research question
 
-**PREPARATION VALIDATED; HISTORICAL TUNING AND PRIMARY EVALUATION NOT EXECUTED.**
 This protocol asks whether model error differences persist under a common
 information set, preprocessing, chronological selection schedule and paired
 statistical procedure. It does not predict which model will win. A null,

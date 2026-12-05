@@ -32,6 +32,23 @@ splits, fingerprints, metric definitions, uncertainty intervals and seasonal
 error slices. Static conformal intervals undercovered at longer horizons;
 nominal coverage is not guaranteed for changing, dependent demand.
 
+### Tuned Ridge and LightGBM
+
+A matched-feature, no-weather study selected candidates on chronological
+development blocks and compared both models on identical forecast targets.
+Ridge had lower MAE at 1 hour, and LightGBM had lower MAE at 24, 48 and 168 hours.
+MAE and RMSE are in MW.
+
+| Horizon | Paired targets | Ridge MAE | LightGBM MAE | Ridge RMSE | LightGBM RMSE |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 17,492 | 307.84 | 321.54 | 420.13 | 435.84 |
+| 24 h | 17,400 | 2,251.32 | 2,189.56 | 3,150.35 | 3,158.84 |
+| 48 h | 17,304 | 3,251.07 | 3,162.16 | 4,371.90 | 4,409.43 |
+| 168 h | 16,824 | 4,184.99 | 3,932.32 | 5,504.86 | 5,276.05 |
+
+The [tuned comparison report](docs/FAIR_COMPARISON_RESULTS.md) gives the
+paired uncertainty estimates, runtime and reproducibility details.
+
 Saved row-level forecasts include issue time, target time and observed EIA
 demand. A [reviewed compact export](results/prediction_exports/20261012T163902Z/README.md)
 contains good, median-ranked and poor seven-day examples for Ridge and
@@ -44,11 +61,18 @@ PYTHONPATH=src MPLCONFIGDIR=results/scratch/matplotlib \
   .venv/bin/python -m gridcast.experiments.export_predictions
 ```
 
-Re-export requires the original local prediction directory recorded in the
-manifest; no model is retrained. Full archives remain outside Git. The compact
-CSVs can be read directly from a fresh checkout. The
-[next-experiment plan](docs/NEXT_EXPERIMENTS.md) specifies pending classical,
-tuning, weather-availability, interval-calibration and neural comparisons.
+Re-export requires the original prediction directory recorded in the manifest.
+The compact export can be verified against the committed ERCOT snapshot from a
+fresh checkout. The Ridge 24-hour MAEs for the good, median-ranked and poor
+examples are 903.71, 2,002.78 and 7,036.82 MW, respectively.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_results \
+  --prediction-export results/prediction_exports/20261012T163902Z
+```
+
+With the full local archives present, use the same command without
+`--prediction-export` to check the historical evidence packages.
 
 The [weather and uncertainty study](docs/WEATHER_UNCERTAINTY_REPORT.md) adds
 explicit forecast-publication gating, labelled historical/oracle weather
@@ -156,8 +180,10 @@ ERCOT observations are revised historical data, without point-in-time revision
 archives or telemetry publication-delay modelling. Future observed-weather
 oracle results cannot be treated as operational forecasts. Seven-day forecast
 weather also falls short of the assumed publication delay at the 168-hour
-horizon. The completed no-weather comparison avoids those weather assumptions;
-full neural benchmark results are not reported here.
+horizon. The no-weather benchmark uses demand history and calendar information. In
+the [interval study](docs/INTERVAL_VALIDATION_REPORT.md), no 168-hour
+candidate passed the development coverage gate. The static 90% intervals
+covered 82.81% of eligible Ridge targets and 86.41% of LightGBM targets.
 
 The illustrative feeder does not represent a deployed grid, unbalanced
 three-phase behaviour or network contingencies. Its reference process rejects

@@ -23,5 +23,7 @@ jobs:
         run: |
           uv run pytest --ignore=tests/test_deep.py
           uv run pytest tests/test_deep.py
-      - name: Result tables are internally consistent
-        run: uv run python -m gridcast.experiments.check_results
+      - name: Verify committed prediction export
+        run: >-
+          uv run python -m gridcast.experiments.check_results
+          --prediction-export results/prediction_exports/20261012T163902Z

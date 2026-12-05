@@ -72,7 +72,8 @@ pilot. No GPU is needed. Any new long point-model fit requires approval.
 
 ## Priority 2: fair Ridge versus LightGBM tuning
 
-**Preparation completed; full experiment pending separate approval.**
+**Full comparison complete.** See the [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) for the paired results.
+The preparation records below are historical.
 The [October 14 local preflight](FAIR_MODEL_COMPARISON_RESOURCE_PILOT.md)
 was blocked by host memory-pressure warning (dispatch level 2), with zero fits.
 On October 22, 2026 the authorized Colab CPU resource pilot completed all six
@@ -273,3 +274,79 @@ container ceiling was not exposed and the LightGBM 30-minute budget risk
 remains. Historical execution and primary evaluation are still pending
 separate authorization and the resource-budget decision. See the
 [campaign guide](FAIR_COMPARISON_CAMPAIGN_GUIDE.md#live-colab-preparation-evidence--23-october-2026).
+
+## December closeout
+
+### Completed reproducibility checks
+
+CI explicitly checks the [committed prediction export](../results/prediction_exports/20261012T163902Z/README.md).
+On a fresh clone of `ebd42c1e64b4754a626b126c02f85705396caeef`, the checker
+verified 1,344 forecast rows per example and recomputed selected Ridge 24-hour
+MAEs of 903.710870, 2002.778798 and 7036.821484 MW. The check rejected an altered
+CSV in that disposable clone. The historical invocation without arguments
+verified four local evidence packages. The interval checker verified the
+completed interval package independently. Local Ruff passed, and the test suite
+passed with 203 non-neural cases, one Linux-only skip and five neural cases.
+Hosted workflow results are recorded on the review pull request.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_results \
+  --prediction-export results/prediction_exports/20261012T163902Z
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_results
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.check_interval_validation \
+  results/interval_validation/20261013T151258Z
+```
+
+### Completed neural development smoke
+
+A single no-weather TCN used two layers, width 32, a 168-hour lookback,
+seed 0, one epoch and pinball loss across the configured quantiles. The point
+forecast is the median. The smoke used 14-day training and validation spans
+and scored 1–14 July 2023 with targets wholly inside that development window.
+Fit time was 0.328 s, prediction time was 1.998 s and end-to-end wall time
+was 5.91 s on a one-thread local CPU. Earlier two-thread attempts exited with
+native tensor-construction crashes before reporting metrics. The smoke
+measures runner execution on a short window.
+
+| Horizon (h) | Scored targets | MAE (MW) | RMSE (MW) |
+| ---: | ---: | ---: | ---: |
+| 1 | 335 | 8,778.57 | 10,275.16 |
+| 24 | 312 | 9,057.24 | 10,591.49 |
+| 48 | 288 | 8,852.52 | 10,419.54 |
+| 168 | 168 | 9,159.83 | 10,750.77 |
+
+```sh
+GRIDCAST_JOBS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 PYTHONPATH=src \
+  .venv/bin/python scripts/neural_benchmark_pending.py --development-smoke --epochs 1
+```
+
+Evidence is local and ignored at `results/neural_benchmarks/20261203T232032Z/`,
+with the stdout and timing log under `results/scratch/gridcast-closeout/`.
+Source was clean at `d92713dc65ef4b8a3d99355ab19aec63b00a4baf`. The processed
+snapshot SHA-256 is `1e3acfa6c4070d0dc69d6a2d854964f09afc42b3291221fda646c606249ca5ab`.
+The lockfile SHA-256 is `cdb4de095c4cf2f0de947f0fe6258f49b96d4d1fdff082566fca2d6af07ab2c8`.
+The smoke metrics CSV SHA-256 is `1b97a77a9f01ed2427214614b9e8b013fd072893a48ac956523d509f62ec067b`.
+No newer completed full neural benchmark or 168-hour interval evaluation was
+found in the local results and repository history.
+
+### Completed tuned comparison
+
+The [completed ARM64 Linux campaign](FAIR_COMPARISON_RESULTS.md) verified 204 search fits and 32 primary
+fits and exported the run evidence.
+
+### Pending research
+
+For the full neural comparison, propose a serial Linux CPU allocation of two
+threads, 4 GiB peak RSS and 120 minutes total wall time. This is a proposed
+stop budget. The short smoke cannot estimate full-fold runtime. Use TCN and
+generic-basis N-BEATS-style models at width 32 and two layers or blocks, with
+pinball objectives and median point forecasts, three seeds (0, 1, 2), four
+primary folds, the four headline horizons, and at most 20 epochs with
+development-only early stopping. This gives 24 fits. Report matched-key
+MAE/RMSE, per-fold fit and inference times, training curves and seed variation.
+Point-loss arms require a separately defined objective and comparison. Full
+benchmark execution and any long or remote fit remain pending approval.
+
+The 168-hour interval selection remains frozen. See the
+[interval evidence review](INTERVAL_VALIDATION_REPORT.md#168-hour-evidence-review)
+for the remaining independent evaluation gap.

@@ -446,3 +446,19 @@ inferred from test results. Selecting another window, changing observation
 latency, or adding a test-dependent fallback constitutes a new protocol.
 The four previously inspected test folds remain exploratory; this run does
 not validate an independent holdout or guarantee exchangeable residuals.
+
+## 168-hour evidence review
+
+The saved evaluation passed the independent integrity command above, including
+432 aggregate and slice rows, the frozen selection, issuance denominators and
+sampled causal score pools. No candidate passed the frozen development gate at
+168 hours. Static 90% intervals covered 82.8103% of Ridge targets and 86.4123% of
+LightGBM targets.
+
+The previously scored folds through June 2026 are already exposed. The approved
+snapshot contains July and August 2026 after those folds, but there is no
+verified lockbox provenance or approved point-forecast and feedback archive for
+that period. It remains a candidate for a separately registered evaluation.
+No revised policy was evaluated. Confirmatory evidence requires an evaluation
+window with verified access history, causally produced point forecasts and
+feedback availability, and a policy frozen before examining its outcomes.
