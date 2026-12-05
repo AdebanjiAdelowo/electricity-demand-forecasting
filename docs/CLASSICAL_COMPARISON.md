@@ -3,11 +3,12 @@
 | Item | Status |
 | --- | --- |
 | Protocol freeze, runner, scorer and tests | **COMPLETED** |
-| Pilot (one configuration, 10-minute cap) | **PENDING** |
-| Development selection and primary fits | **PENDING APPROVAL** |
+| Linux image and preflight | **COMPLETED** 5 December 2026; preflight READY |
+| Pilot (one configuration, 10-minute cap) | **COMPLETED** 5 December 2026: 316 s, converged, agreement passed |
+| Development selection and primary fits | **PENDING APPROVAL**: zero scored fits |
 
-No classical primary-fold metric exists yet. The tables to be reported are
-defined below; none is filled from partial or projected evidence.
+No classical metric on development or test data exists yet. The pilot measured
+cost only; its forecasts are never used for selection or scoring.
 
 ## Question
 
@@ -150,6 +151,77 @@ The pilot fits S2, the largest-state SARIMAX candidate on the longest span, on
 the first development block under a 600-second cap. Its outputs are kept for
 timing only.
 
+## Pilot and projected cost
+
+**Environment.** The image `gridcast-classical:de0aed50f30518574768fdec0b6084be907a923e`
+was layered on the approved locked image used for the neural comparison. The
+layer checks out the protocol commit from a bundle, requires a clean tree and
+an unchanged `uv.lock` and `pyproject.toml`, and runs `uv sync --frozen
+--offline`, so no package was downloaded. Its `update.Dockerfile` is kept with
+the evidence.
+
+**Preflight.** In a container limited to 2 CPUs and 6 GiB, the preflight
+returned READY with no blocking item or warning. It verified:
+
+- the clean commit
+- protocol `67136b1d…3f2d`
+- the lockfile and processed snapshot
+- Linux memory admission, with 4,620 MiB available
+- persistent storage
+
+A probe measured 5, 8 and 14 ms per double seasonal objective evaluation at
+the 1-, 2- and 4-year spans.
+
+**Pilot.** Run `classical_pilot_20261205T234817039292Z` fitted S2 on 8,760
+hourly observations before 1 July 2023. It forecast the 2,208 origins of the
+first development block at four horizons.
+
+| Measure | Value |
+| --- | ---: |
+| Supervised wall time (cap 600 s) | 315.7 s |
+| Optimizer | L-BFGS, 93 iterations (cap 100), 1,573 function calls, converged |
+| Fit time | 303.6 s |
+| Filter forecast time (8,832 rows) | 2.7 s |
+| Agreement check time | 5.9 s |
+| Agreement with `get_forecast` | max log-mean difference 1.8e-15 (passed) |
+| Non-finite forecasts | 0 |
+| Sampled peak process-tree RSS (cap 3,072 MiB) | 2,494 MiB |
+| Process RSS after the fit | 504 MiB |
+
+Peak memory comes from the likelihood optimization, not the forecasts. The
+host had 23 GiB of free disk and 74% free system memory before the pilot.
+
+### Projected full run
+
+Each projection scales the measured S2 fit linearly with fitting span. That
+is an upper bound for the other SARIMAX candidates, whose states are the same
+size or smaller. Iteration counts are capped at 100, against 93 for the pilot.
+
+| Work | Fits | Projected upper bound |
+| --- | ---: | ---: |
+| SARIMAX development, 365-day spans (S1 to S4) | 12 | 12 × 312 s = 62 min |
+| SARIMAX development, 180-day spans (S5, S6) | 6 | 6 × 156 s = 16 min |
+| SARIMAX primary refits (at most four distinct candidates × four folds) | ≤ 16 | 16 × 312 s = 83 min |
+| Double seasonal Holt-Winters (250 Nelder-Mead iterations at ≤ 14 ms per evaluation, plus forecasts) | 9 + ≤ 12 | under 5 min |
+| Ordinary Holt-Winters (library fit, forecasts and three library refilters per fit) | 6 + ≤ 8 | under 5 min, not measured |
+| **Total** | **≤ 69** | **about 170 min**, against the 240-minute cap |
+
+If selection picks one or two SARIMAX candidates, the primary refits drop to
+4 or 8, and the projection falls to about 110 to 130 minutes.
+
+**Memory risk.** The pilot peak was 81% of the 3,072 MiB cap. No other
+candidate has a larger state or a longer span than S2. Primary refits use the
+same span, so the peak should not grow, but this is not measured. A serial
+worker can also retain memory between fits. If the cap is reached, the run
+stops and keeps every finished bundle.
+
+Raising the cap to 4,096 MiB would need protocol v1.1. The admission gate would
+then require about 4,880 MiB of free memory in the Docker VM, more than the
+4,582 MiB measured before the pilot.
+
+**Storage.** Predictions take about 1 MB per fit, so the full run needs well
+under 100 MB.
+
 ## Commands
 
 `python -m gridcast.experiments.classical_campaign` with no arguments prints the
@@ -159,6 +231,36 @@ frozen plan and fits nothing.
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.classical_campaign
 ```
 
+Approved full run, from the repository root, using the image built at the
+protocol commit:
+
+```sh
+C=de0aed50f30518574768fdec0b6084be907a923e
+E=$PWD/results/classical_campaign/evidence-$C
+docker run -d --name gridcast-classical-run --cpus 2 --memory 6g --memory-swap 6g \
+  -v "$E":/evidence gridcast-classical:$C sh -c ".venv/bin/python -m gridcast.experiments.classical_campaign \
+  execute --expected-commit $C --persistent-root /evidence --authorize-primary-evaluation \
+  > /evidence/terminal-stdout.json 2> /evidence/execute.stderr"
+```
+
+Inspection and scoring afterwards:
+
+```sh
+RUN_DIR=$(ls -d results/classical_campaign/evidence-$C/classical_campaign_* | tail -1)
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.classical_campaign inspect --run-dir "$RUN_DIR"
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.classical_campaign score --run-dir "$RUN_DIR" \
+  --reference results/scratch/gridcast-closeout/vm-b7e2347/evidence/fair_campaign_20261203T233545447613Z/experiment/evaluation_predictions.parquet \
+  --neural-run results/neural_campaign/evidence-09759e1939d9789a69594089e037e2c6673d024c/neural_campaign_20261205T212614095887Z
+```
+
+The image can be rebuilt with the commands of the
+[neural comparison](NEURAL_COMPARISON.md#commands), using the
+`update.Dockerfile` in `results/classical_campaign/evidence-$C/` with
+`BASE=gridcast-neural:09759e1939d9789a69594089e037e2c6673d024c`.
+
 ## Results
 
-**Not available.**
+**Not available.** Development selection, matched-key MAE, RMSE, sMAPE, MASE,
+seasonal-naive skill, slices, SARIMAX interval metrics, paired seasonal-naive
+bootstraps, convergence rates and agreement-check results will be added after
+an approved run.

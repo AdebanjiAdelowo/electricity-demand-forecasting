@@ -6,7 +6,10 @@ Its 168-hour later-window audit is **COMPLETED** and found no verifiable
 untouched window. Priority 2 is **COMPLETED** ([results](FAIR_COMPARISON_RESULTS.md)).
 Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
 ([neural comparison](NEURAL_COMPARISON.md)).
-Priorities 3 and 4 remain **PENDING**. Runtime and storage estimates are planning
+For Priority 3, the protocol, runner and pilot are **COMPLETED**, and the full
+study is **PENDING APPROVAL** ([classical comparison](CLASSICAL_COMPARISON.md)).
+Priority 4's source audit is **COMPLETED** with a no-go for the primary folds
+([weather archive audit](WEATHER_ARCHIVE_AUDIT.md)). Runtime and storage estimates are planning
 ranges unless marked as measured.
 
 ## Shared protocol and acceptance gates
@@ -355,6 +358,31 @@ and 48 hours. At 168 hours the N-BEATS-style network had an MAE of 3,965 MW,
 between LightGBM's 3,932 MW and Ridge's 4,185 MW. Half of the fits reached
 the 20-epoch limit. The comparison is exploratory because the folds were
 inspected earlier.
+
+### Classical comparison status
+
+**PARTIAL: protocol frozen, pilot measured, full study pending approval.** The
+protocol `configs/classical_comparison.json` (SHA-256 `67136b1d…3f2d`) was
+committed in `de0aed5` before any scored fit. It defines six SARIMAX
+candidates, three double seasonal Holt-Winters spans and two ordinary damped
+Holt-Winters comparators, selected on the tuned study's development blocks.
+
+The 600-second pilot fitted the largest SARIMAX candidate in 304 s
+(93 iterations, converged, library agreement 1.8e-15). Peak RSS was 2,494 MiB
+against the 3,072 MiB cap. The projected full run is at most 69 fits and
+about 170 minutes, against a 240-minute cap. No development or test metric
+exists yet.
+
+### Weather archive status
+
+**COMPLETED as an audit; no weather-feature run.** A 217 KB sample of
+Open-Meteo Single Runs confirmed archived runs from 2 April 2026 for most
+models. ECMWF IFS runs from 14 March 2024 are labelled hindcasts, and
+historical availability times are not recorded. Authentic issued forecasts
+therefore cover none of folds 1 to 3. The report defines a fold-4 common-key
+subset (2 April to 30 June 2026) and measured storage estimates of 62 MB to
+275 MB of JSON. It recommends a prospective window shared with the 168-hour
+interval gap.
 
 ### 168-hour interval evidence gap
 

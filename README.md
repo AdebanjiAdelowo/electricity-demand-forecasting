@@ -220,6 +220,11 @@ test this gate. Targets from 1 to 7 July 2026 entered pooled benchmark scores.
 On the inspected folds, 55-day coverage at 168 hours ranged from 61% to 97%,
 so a two-month window cannot resolve a 2-point coverage tolerance. A
 prospective, preregistered window of at least a year is required.
+An [audit of the Open-Meteo Single Runs archive](docs/WEATHER_ARCHIVE_AUDIT.md)
+found archived forecast runs for most models only from 2 April 2026. Earlier
+ECMWF IFS runs are labelled hindcasts, and historical publication times are
+not recorded, so the archive cannot supply issue-available weather for the
+four test folds.
 
 The illustrative feeder does not represent a deployed grid, unbalanced
 three-phase behaviour or network contingencies. Its reference process rejects
