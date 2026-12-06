@@ -1,0 +1,117 @@
+{
+  "protocol": "gridcast-classical-comparison-v1",
+  "status_note": "Frozen before any scored classical fit. Any rule change requires a new protocol version.",
+  "dataset": {
+    "processed_sha256": "1e3acfa6c4070d0dc69d6a2d854964f09afc42b3291221fda646c606249ca5ab",
+    "lock_sha256": "cdb4de095c4cf2f0de947f0fe6258f49b96d4d1fdff082566fca2d6af07ab2c8",
+    "input_rows": "snapshot rows before config.TEST_END (2026-07-01); later months are never loaded",
+    "weather": false,
+    "target_scale": "natural log of hourly demand for every classical family; forecasts are exponentiated",
+    "repaired_values": "repaired (imputed) demand values stay in fitting and filtering inputs, as in the existing implementations; their targets are excluded from selection and scoring"
+  },
+  "splits": {
+    "horizons": [1, 24, 48, 168],
+    "development_blocks": [
+      ["dev1", "2023-07-01T00:00:00Z", "2023-10-01T00:00:00Z"],
+      ["dev2", "2023-10-01T00:00:00Z", "2024-01-01T00:00:00Z"],
+      ["dev3", "2024-01-01T00:00:00Z", "2024-04-01T00:00:00Z"]
+    ],
+    "development_rule": "parameters estimated only on data strictly before the block start; forecast origins in [start, end) with targets strictly before end",
+    "folds": {
+      "test1": {"train_start": "2015-08-01", "val_start": "2024-01-01", "cal_start": "2024-04-01", "test_start": "2024-07-01", "test_end": "2025-01-01"},
+      "test2": {"train_start": "2015-08-01", "val_start": "2024-07-03", "cal_start": "2024-10-02", "test_start": "2025-01-01", "test_end": "2025-07-01"},
+      "test3": {"train_start": "2015-08-01", "val_start": "2024-12-31", "cal_start": "2025-04-01", "test_start": "2025-07-01", "test_end": "2026-01-01"},
+      "test4": {"train_start": "2015-08-01", "val_start": "2025-07-03", "cal_start": "2025-10-02", "test_start": "2026-01-01", "test_end": "2026-07-01"}
+    },
+    "primary_rule": "parameters estimated only on data strictly before the fold cal_start, matching the tuned Ridge and LightGBM refits; forecast origins in [test_start, test_end) with targets strictly before test_end",
+    "filtering_rule": "parameters stay fixed after estimation; filter states are updated with observations up to and including each origin only, and every forecast uses the filtered (never smoothed) state at its origin"
+  },
+  "families": {
+    "sarimax": {
+      "implementation": "gridcast.models.sarimax.SarimaxForecaster model specification",
+      "specification": "log demand regression on an off-day/holiday indicator and three weekly Fourier pairs, with SARIMA errors",
+      "exogenous_columns": ["offday_holiday", "wk_sin1", "wk_cos1", "wk_sin2", "wk_cos2", "wk_sin3", "wk_cos3"],
+      "reduction": "The plan's grid is order {(1,0,1),(2,0,1)} x daily seasonal term {(0,1,1,24) differencing with MA, (0,1,0,24) differencing only} x span {180,365} days = 8. The two differencing-only candidates at 180 days are removed, keeping the full 2 x 2 grid at the existing 365-day span plus the seasonal-MA candidates at 180 days.",
+      "candidates": [
+        {"id": "S1", "order": [1, 0, 1], "seasonal_order": [0, 1, 1, 24], "span_days": 365},
+        {"id": "S2", "order": [2, 0, 1], "seasonal_order": [0, 1, 1, 24], "span_days": 365},
+        {"id": "S3", "order": [1, 0, 1], "seasonal_order": [0, 1, 0, 24], "span_days": 365},
+        {"id": "S4", "order": [2, 0, 1], "seasonal_order": [0, 1, 0, 24], "span_days": 365},
+        {"id": "S5", "order": [1, 0, 1], "seasonal_order": [0, 1, 1, 24], "span_days": 180},
+        {"id": "S6", "order": [2, 0, 1], "seasonal_order": [0, 1, 1, 24], "span_days": 180}
+      ],
+      "estimation": {"method": "lbfgs", "maxiter": 100, "enforce_stationarity": false, "enforce_invertibility": false},
+      "filter_warmup_days": 60,
+      "intervals": "Gaussian h-step variance on the log scale, giving lognormal quantiles at the nine protocol levels"
+    },
+    "dshw": {
+      "implementation": "gridcast.models.dshw (Taylor 2003 double seasonal Holt-Winters on log demand, periods 24 and 168, with AR(1) error adjustment)",
+      "candidates": [
+        {"id": "D1", "span_years": 1.0},
+        {"id": "D2", "span_years": 2.0},
+        {"id": "D3", "span_years": 4.0}
+      ],
+      "estimation": {"objective": "mean absolute log error averaged over horizons 1, 24, 48 and 168 on the fitting span", "method": "Nelder-Mead", "maxiter": 250, "xatol": 0.001, "fatol": 1e-10, "start": [-2.0, -1.0, -1.0, 2.0]},
+      "filter_warmup_days": 730,
+      "intervals": "none (point forecasts only)"
+    },
+    "ets": {
+      "implementation": "statsmodels.tsa.holtwinters.ExponentialSmoothing parameters with a causal additive damped Holt-Winters filter",
+      "note": "Ordinary single-season Holt-Winters, a separate comparator; it is not a two-season model.",
+      "candidates": [
+        {"id": "E1", "seasonal_period": 24, "span_days": 365},
+        {"id": "E2", "seasonal_period": 168, "span_days": 365}
+      ],
+      "specification": {"trend": "add", "damped_trend": true, "seasonal": "add", "initialization_method": "heuristic", "use_boxcox": false},
+      "estimation": {"method": "L-BFGS-B", "maxiter": 1000, "use_brute": true},
+      "filter_rule": "the filter starts from the library's initial states at the start of the fitting span and runs causally through every origin",
+      "intervals": "none (point forecasts only)"
+    }
+  },
+  "convergence": {
+    "per_fit_optimizer_seconds": 900,
+    "time_cap_rule": "an optimizer that exceeds the per-fit time cap is stopped and the fit is recorded as failed",
+    "failure_rule": "every exception, time-cap stop and non-converged optimizer result is recorded in the fit bundle and the reports; no fit is dropped silently",
+    "unconverged_rule": "an optimizer that stops at its iteration cap without its convergence criterion is recorded as unconverged; its forecasts are kept and scored with an explicit flag"
+  },
+  "selection": {
+    "unit": "family and horizon",
+    "objective": "pooled MAE in MW over all scoreable development targets of the three blocks",
+    "eligibility": "complete, finite forecasts in all three blocks and converged optimizers in all three blocks",
+    "fallback": "if no candidate of a family is eligible at a horizon, candidates with complete, finite forecasts in all blocks become eligible and the selection record states the fallback",
+    "tie_break": "lower candidate id",
+    "frozen": "selection.json is written and hashed before any primary fit starts"
+  },
+  "agreement_checks": {
+    "origins": "first, middle and last forecast origin of every fit",
+    "sarimax": "the filtered-state forecast mean on the log scale must match statsmodels get_forecast on the same data through the origin within 1e-6",
+    "ets": "one-step fitted values over the fitting span must match the library within 1e-8; at each check origin, forecasts must match a library model refiltered through the origin with the fitted parameters and initial states (optimized=False) within 1e-8 at horizons 1 to 168 that are not multiples of the seasonal period; at multiples of the period, statsmodels 0.15.0 uses the seasonal state before its final update and the filter uses the updated state, so that difference is recorded rather than gated",
+    "dshw": "indexed forecasts must match a recursion rerun on data truncated at the origin within 1e-8 on the log scale",
+    "rule": "every check result is stored with its fit; failures are reported, not hidden"
+  },
+  "scoring": {
+    "keys": "(fold, origin, h) with origin in the test block, target before test_end, non-repaired target and finite values; matched keys are those present for every selected classical model, both seasonal naive forecasts and the tuned Ridge and LightGBM forecasts",
+    "seasonal_naive": {"daily": "y at origin + h - 24 * ceil(h / 24)", "weekly": "y at origin + h - 168 * ceil(h / 168)"},
+    "point_metrics": ["MAE (MW)", "RMSE (MW)", "sMAPE (%)", "MASE with the fold's 168-hour seasonal naive in-sample scale on data before cal_start", "skill against the daily and weekly seasonal naive (1 - MAE / naive MAE)"],
+    "slices": ["fold", "season", "month", "demand tercile from data before cal_start", "day (local 07:00 to 18:59) versus night", "weekday versus off-day"],
+    "probabilistic": "SARIMAX only: nine-level pinball, 80/90/95% coverage and width, Winkler (interval) score, quantile crossing rate and coverage by season",
+    "paired": "each selected classical model against the daily and weekly seasonal naive forecasts: paired moving-block bootstrap over UTC days within folds, block lengths 7/14/28 days, 500 replicates, seed 0, with effective block counts",
+    "context": "tuned Ridge and LightGBM primary forecasts (evaluation_predictions.parquet SHA-256 4142228a44f3b144c02588d12ed71b50539908de52c4fae03d19ce5a8f6ee009) and, when supplied, the neural comparison run, scored on the same keys as context only",
+    "limitations": "overlapping multi-hour targets and long-range dependence make the bootstrap intervals approximate; the four folds were inspected by earlier studies, so results are exploratory"
+  },
+  "pilot": {
+    "item": {"family": "sarimax", "candidate": "S2", "block": "dev1"},
+    "reason": "the largest-state SARIMAX candidate on the longest span is the most expensive fit",
+    "wall_seconds": 600,
+    "evidence": "pilot outputs are kept for timing only and are never used for selection or scoring"
+  },
+  "execution": {
+    "order": "development fits family by family (SARIMAX, DSHW, ETS), candidates in id order, blocks in order; then selection; then primary fits family by family, distinct selected candidates in id order, folds in order",
+    "serial": true,
+    "cpu_threads": 2,
+    "memory_mib": 3072,
+    "wall_seconds": 14400,
+    "platform": "Linux container with --cpus 2 --memory 6g --memory-swap 6g; the supervisor enforces the process-tree RSS and wall caps",
+    "on_cap": "stop, keep completed fit bundles, and require approval before any retry"
+  }
+}

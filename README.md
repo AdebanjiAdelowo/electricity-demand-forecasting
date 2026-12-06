@@ -80,6 +80,37 @@ the folds were inspected by earlier studies, so the comparison is exploratory.
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.neural_campaign
 ```
 
+### SARIMAX and seasonal smoothing
+
+A second frozen protocol (`configs/classical_comparison.json`) tunes six
+SARIMAX candidates, double seasonal Holt-Winters with periods 24 and 168 over
+1-, 2- and 4-year fitting spans, and a separate single-season damped
+Holt-Winters comparator. Candidates are selected on the same development
+blocks as the tuned Ridge and LightGBM study and scored on the same paired
+targets. Filter states use only observations up to each forecast origin, and
+every fit checks its forecasts against the library implementation.
+
+All 61 fits completed. The table gives MAE in MW. SARIMAX came within 20 MW
+of Ridge at 1 hour and matched it at 48 hours, but no classical model beat the
+better tuned model at any horizon. A single-season Holt-Winters model was worse
+than daily naive beyond 1 hour.
+
+| Horizon | SARIMAX | Double seasonal HW | Single-season HW | Ridge | LightGBM |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 327.7 | 465.3 | 588.5 | 307.8 | 321.5 |
+| 24 h | 2,315.5 | 2,260.0 | 4,799.2 | 2,251.3 | 2,189.6 |
+| 48 h | 3,250.4 | 3,205.5 | 5,617.7 | 3,251.1 | 3,162.2 |
+| 168 h | 4,412.7 | 4,376.4 | 6,424.5 | 4,185.0 | 3,932.3 |
+
+Most double seasonal fits stopped at their iteration limit, and 4 of 12
+SARIMAX test fits did not converge; these fits are kept and flagged. The
+[classical comparison](docs/CLASSICAL_COMPARISON.md) gives selection,
+convergence, paired seasonal-naive comparisons and SARIMAX interval coverage.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.classical_campaign
+```
+
 Saved row-level forecasts include issue time, target time and observed EIA
 demand. A [reviewed compact export](results/prediction_exports/20261012T163902Z/README.md)
 contains good, median-ranked and poor seven-day examples for Ridge and
@@ -220,6 +251,11 @@ test this gate. Targets from 1 to 7 July 2026 entered pooled benchmark scores.
 On the inspected folds, 55-day coverage at 168 hours ranged from 61% to 97%,
 so a two-month window cannot resolve a 2-point coverage tolerance. A
 prospective, preregistered window of at least a year is required.
+An [audit of the Open-Meteo Single Runs archive](docs/WEATHER_ARCHIVE_AUDIT.md)
+found archived forecast runs for most models only from 2 April 2026. Earlier
+ECMWF IFS runs are labelled hindcasts, and historical publication times are
+not recorded, so the archive cannot supply issue-available weather for the
+four test folds.
 
 The illustrative feeder does not represent a deployed grid, unbalanced
 three-phase behaviour or network contingencies. Its reference process rejects
