@@ -6,8 +6,8 @@ Its 168-hour later-window audit is **COMPLETED** and found no verifiable
 untouched window. Priority 2 is **COMPLETED** ([results](FAIR_COMPARISON_RESULTS.md)).
 Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
 ([neural comparison](NEURAL_COMPARISON.md)).
-For Priority 3, the protocol, runner and pilot are **COMPLETED**, and the full
-study is **PENDING APPROVAL** ([classical comparison](CLASSICAL_COMPARISON.md)).
+Priority 3's 61-fit SARIMAX and seasonal-smoothing comparison is **COMPLETED**
+([classical comparison](CLASSICAL_COMPARISON.md)).
 Priority 4's source audit is **COMPLETED** with a no-go for the primary folds
 ([weather archive audit](WEATHER_ARCHIVE_AUDIT.md)). Runtime and storage estimates are planning
 ranges unless marked as measured.
@@ -361,17 +361,28 @@ inspected earlier.
 
 ### Classical comparison status
 
-**PARTIAL: protocol frozen, pilot measured, full study pending approval.** The
-protocol `configs/classical_comparison.json` (SHA-256 `67136b1d…3f2d`) was
-committed in `de0aed5` before any scored fit. It defines six SARIMAX
-candidates, three double seasonal Holt-Winters spans and two ordinary damped
-Holt-Winters comparators, selected on the tuned study's development blocks.
+**COMPLETED on 6 December 2026: 61 of 61 fits, no failure.** The protocol
+`configs/classical_comparison.json` (SHA-256 `67136b1d…3f2d`) was committed in
+`de0aed5` before any scored fit. It defines six SARIMAX candidates, three double
+seasonal Holt-Winters spans and two ordinary damped Holt-Winters comparators,
+selected on the tuned study's development blocks.
 
-The 600-second pilot fitted the largest SARIMAX candidate in 304 s
-(93 iterations, converged, library agreement 1.8e-15). Peak RSS was 2,494 MiB
-against the 3,072 MiB cap. The projected full run is at most 69 fits and
-about 170 minutes, against a 240-minute cap. No development or test metric
-exists yet.
+The run took 76 minutes on two Linux CPU threads, against a 240-minute cap,
+with a peak sampled RSS of 2,493 MiB against 3,072 MiB. All 61 agreement
+checks passed. Selection chose S6, S1, S1 and S5 for SARIMAX at 1, 24, 48 and
+168 hours, and E2 for ordinary Holt-Winters. No double seasonal candidate
+converged in all development blocks, so that family was selected by the frozen
+fallback rule. Primary fits converged in 8 of 12 SARIMAX, 4 of 12 double
+seasonal and 4 of 4 ordinary Holt-Winters cases; unconverged fits are scored
+with their flag.
+
+On matched keys, SARIMAX had MAEs of 328, 2,316, 3,250 and 4,413 MW at 1, 24,
+48 and 168 hours, against Ridge's 308, 2,251, 3,251 and 4,185 MW. Double
+seasonal Holt-Winters was the best classical model beyond 1 hour, at 2,260,
+3,205 and 4,376 MW. No classical model beat the better tuned model at any
+horizon. Ordinary Holt-Winters was worse than daily naive beyond 1 hour.
+SARIMAX 90% intervals covered 90.0% to 91.8% of targets. The comparison is
+exploratory because the folds were inspected earlier.
 
 ### Weather archive status
 

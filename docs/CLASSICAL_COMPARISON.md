@@ -5,10 +5,12 @@
 | Protocol freeze, runner, scorer and tests | **COMPLETED** |
 | Linux image and preflight | **COMPLETED** 5 December 2026; preflight READY |
 | Pilot (one configuration, 10-minute cap) | **COMPLETED** 5 December 2026: 316 s, converged, agreement passed |
-| Development selection and primary fits | **PENDING APPROVAL**: zero scored fits |
+| Development selection and primary fits | **COMPLETED** 6 December 2026: 61 of 61 fits, no failure |
+| Scoring | **COMPLETED** 6 December 2026 |
 
-No classical metric on development or test data exists yet. The pilot measured
-cost only; its forecasts are never used for selection or scoring.
+The pilot measured cost only; its forecasts are never used for selection or
+scoring. [Results](#results) come from run
+`classical_campaign_20261206T113836121788Z` at the protocol commit.
 
 ## Question
 
@@ -260,7 +262,158 @@ The image can be rebuilt with the commands of the
 
 ## Results
 
-**Not available.** Development selection, matched-key MAE, RMSE, sMAPE, MASE,
-seasonal-naive skill, slices, SARIMAX interval metrics, paired seasonal-naive
-bootstraps, convergence rates and agreement-check results will be added after
-an approved run.
+### Run
+
+Run `classical_campaign_20261206T113836121788Z` used the image and protocol of
+commit `de0aed5`, and its preflight returned READY. It completed all 33
+development fits and 28 primary fits with no failure bundle, no non-finite
+forecast and no missing fit. Every one of the 61 agreement checks passed.
+
+| Measure | Value |
+| --- | ---: |
+| Supervised wall time (cap 14,400 s) | 4,556 s (76 min) |
+| Sampled peak process-tree RSS (cap 3,072 MiB) | 2,493 MiB |
+| SARIMAX fit time, development / primary | 2,338 s / 1,857 s |
+| Double seasonal Holt-Winters fit time, all fits | 88 s |
+| Ordinary Holt-Winters fit time, all fits | 7 s |
+
+The run took less than half the projected 170 minutes. The projection assumed
+312 s for every 365-day SARIMAX fit; measured SARIMAX fits took a median of
+96 s in development and 144 s as primary refits, with a maximum of 303 s. Peak
+memory matched the pilot.
+
+### Development selection
+
+Pooled MAE in MW over the three development blocks. A candidate was eligible
+only if all three of its development fits converged.
+
+| Family | Candidate | 1 h | 24 h | 48 h | 168 h | Converged in all blocks |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| SARIMAX | S1 | 349.8 | **2,143.5** | **3,092.0** | 4,085.0 | yes |
+| SARIMAX | S2 | 307.6 | 2,617.4 | 3,227.4 | 4,126.8 | no |
+| SARIMAX | S3 | 369.4 | 2,323.8 | 3,571.4 | 4,838.5 | yes |
+| SARIMAX | S4 | 338.0 | 2,151.0 | 3,219.6 | 4,235.6 | yes |
+| SARIMAX | S5 | 354.8 | 2,180.7 | 3,152.1 | **4,057.3** | yes |
+| SARIMAX | S6 | **311.1** | 2,623.0 | 3,262.0 | 4,103.8 | yes |
+| Double seasonal HW | D1 (1 year) | 440.8 | 2,106.2 | 2,980.5 | **4,038.6** | no |
+| Double seasonal HW | D2 (2 years) | **432.6** | 2,085.2 | **2,979.6** | 4,054.5 | no |
+| Double seasonal HW | D3 (4 years) | 433.4 | **2,080.7** | 2,982.0 | 4,061.6 | no |
+| Ordinary HW | E1 (period 24) | 495.3 | 4,687.5 | 5,474.3 | 6,087.3 | yes |
+| Ordinary HW | E2 (period 168) | **434.9** | **3,884.2** | **4,886.7** | **5,337.5** | yes |
+
+Bold marks the selected candidate. S2 had the lowest development MAE at 1 hour
+but was ineligible because one development fit did not converge. No double
+seasonal candidate converged in all three blocks; only 1 of its 9 development
+fits converged. Under the frozen fallback rule, all complete candidates became
+eligible for that family, and `selection.json` records the fallback at every
+horizon. Double seasonal results are therefore not tuned under the same
+convergence standard as the other two families.
+
+### Primary fits and convergence
+
+The selected candidates gave 28 primary fits: S1, S5 and S6 for SARIMAX, D1 to
+D3 for double seasonal Holt-Winters and E2 for ordinary Holt-Winters, each on
+four folds.
+
+| Family | Development fits converged | Primary fits converged |
+| --- | ---: | ---: |
+| SARIMAX | 16 of 18 | 8 of 12 |
+| Double seasonal Holt-Winters | 1 of 9 | 4 of 12 |
+| Ordinary Holt-Winters | 6 of 6 | 4 of 4 |
+
+The unconverged SARIMAX primary fits are S1 on fold 1, S5 on fold 4 and S6 on
+folds 3 and 4. statsmodels reported a failed maximum-likelihood convergence
+after 60 to 100 iterations. The eight unconverged double seasonal fits stopped
+at the 250-iteration Nelder-Mead cap. All unconverged fits are kept and scored
+with their flag.
+
+### Point accuracy on matched keys
+
+All models are scored on the same `(fold, origin, horizon)` keys as the tuned
+and neural comparisons: 17,492, 17,400, 17,304 and 16,824 keys at 1, 24, 48
+and 168 hours. MAE in MW; Ridge and LightGBM are the tuned models and are
+context only.
+
+| Horizon | SARIMAX | Double seasonal HW | Ordinary HW | Ridge | LightGBM | Daily naive | Weekly naive |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 327.7 | 465.3 | 588.5 | **307.8** | 321.5 | 2,446.1 | 4,786.2 |
+| 24 h | 2,315.5 | 2,260.0 | 4,799.2 | 2,251.3 | **2,189.6** | 2,443.7 | 4,796.1 |
+| 48 h | 3,250.4 | 3,205.5 | 5,617.7 | 3,251.1 | **3,162.2** | 3,593.8 | 4,810.0 |
+| 168 h | 4,412.7 | 4,376.4 | 6,424.5 | 4,185.0 | **3,932.3** | 4,802.1 | 4,802.1 |
+
+| Horizon | Model | RMSE (MW) | sMAPE (%) | MASE | Skill vs daily naive |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 h | SARIMAX | 439.9 | 0.60 | 0.078 | 0.866 |
+| 1 h | Double seasonal HW | 629.3 | 0.85 | 0.110 | 0.810 |
+| 1 h | Ordinary HW | 840.2 | 1.06 | 0.140 | 0.759 |
+| 24 h | SARIMAX | 3,278.7 | 4.19 | 0.549 | 0.052 |
+| 24 h | Double seasonal HW | 3,241.4 | 4.08 | 0.536 | 0.075 |
+| 24 h | Ordinary HW | 6,393.8 | 8.54 | 1.139 | -0.964 |
+| 48 h | SARIMAX | 4,527.0 | 5.88 | 0.771 | 0.096 |
+| 48 h | Double seasonal HW | 4,478.3 | 5.78 | 0.761 | 0.108 |
+| 48 h | Ordinary HW | 7,458.1 | 10.04 | 1.333 | -0.563 |
+| 168 h | SARIMAX | 5,882.1 | 7.94 | 1.048 | 0.081 |
+| 168 h | Double seasonal HW | 5,808.4 | 7.86 | 1.039 | 0.089 |
+| 168 h | Ordinary HW | 8,576.2 | 11.44 | 1.525 | -0.338 |
+
+SARIMAX came within 20 MW of Ridge at 1 hour and matched Ridge at 48 hours,
+but no classical model had a lower MAE than the better tuned model at any
+horizon. Double seasonal Holt-Winters had the lowest classical MAE at 24, 48
+and 168 hours, subject to the convergence caveat above. Ordinary Holt-Winters
+was worse than daily naive at 24, 48 and 168 hours; a single season cannot
+represent the daily and weekly cycles together.
+
+### Paired comparison with seasonal naive
+
+MAE difference in MW (model minus naive) with 95% moving-block bootstrap
+intervals over 14-day blocks within folds. The 7- and 28-day blocks give the
+same signs and similar widths.
+
+| Horizon | SARIMAX vs daily naive | Double seasonal HW vs daily naive | Ordinary HW vs daily naive |
+| ---: | ---: | ---: | ---: |
+| 1 h | -2,118 [-2,337, -1,952] | -1,981 [-2,199, -1,820] | -1,858 [-2,071, -1,703] |
+| 24 h | -128 [-189, -74] | -184 [-234, -138] | +2,356 [+2,019, +2,637] |
+| 48 h | -343 [-435, -268] | -388 [-490, -308] | +2,024 [+1,715, +2,350] |
+| 168 h | -389 [-568, -222] | -426 [-664, -169] | +1,622 [+1,395, +1,909] |
+
+SARIMAX and double seasonal Holt-Winters improved on daily naive at every
+horizon, with intervals that exclude zero. Against weekly naive, ordinary
+Holt-Winters was indistinguishable at 24 hours (+3 MW [-465, +435]) and worse
+at 48 and 168 hours.
+
+### SARIMAX intervals
+
+Pooled over all folds and seasons:
+
+| Horizon | 80% coverage | 90% coverage | 95% coverage | 90% width (MW) | Pinball loss | Quantile crossing |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 h | 83.6% | 90.7% | 94.4% | 1,502 | 84.2 | 0 |
+| 24 h | 85.1% | 91.8% | 95.2% | 10,878 | 610.4 | 0 |
+| 48 h | 82.9% | 90.5% | 94.0% | 14,226 | 845.3 | 0 |
+| 168 h | 82.8% | 90.0% | 92.9% | 21,296 | 1,184.1 | 0 |
+
+Pooled coverage is close to nominal at every horizon, with wide intervals at
+24 hours and beyond. Coverage varies by season: at 1 hour, 90% intervals
+covered 87.4% of winter and 87.6% of spring targets against 95.6% in summer.
+`probabilistic_sarimax.csv` gives every season and horizon.
+
+### Interpretation and limits
+
+Fairly tuned recurrent statistical states were competitive with the tuned
+feature models at 1 to 48 hours but did not improve on them. At 168 hours,
+the selected SARIMAX and double seasonal models were 190 to 230 MW worse than
+Ridge and 440 to 480 MW worse than LightGBM. The four test folds were
+inspected by earlier studies, so the comparison is exploratory. Overlapping
+multi-hour targets and long-range dependence make the bootstrap intervals
+approximate. Double seasonal results rest on mostly unconverged fits selected
+by the fallback rule, and 4 of 12 SARIMAX primary fits did not converge.
+
+### Evidence
+
+Fit bundles, predictions, logs, `selection.json` and the score tables are kept
+outside Git under
+`results/classical_campaign/evidence-de0aed50f30518574768fdec0b6084be907a923e/classical_campaign_20261206T113836121788Z/`.
+The `score/` directory holds `overall.csv`, `slices.csv`,
+`paired_vs_naive.csv`, `probabilistic_sarimax.csv`, `fits.csv`,
+`development.csv`, `neural_context.csv` and `score.json`. Scoring used the
+tuned reference predictions with SHA-256 `4142228a…f6ee009`.
