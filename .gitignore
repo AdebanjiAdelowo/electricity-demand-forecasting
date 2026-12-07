@@ -30,3 +30,4 @@ results/prediction_exports/*
 results/interval_validation/
 
 results/fair_model_comparison/
+results/prospective_weather/
