@@ -9,7 +9,10 @@ Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
 Priority 3's 61-fit SARIMAX and seasonal-smoothing comparison is **COMPLETED**
 ([classical comparison](CLASSICAL_COMPARISON.md)).
 Priority 4's source audit is **COMPLETED** with a no-go for the primary folds
-([weather archive audit](WEATHER_ARCHIVE_AUDIT.md)). Runtime and storage estimates are planning
+([weather archive audit](WEATHER_ARCHIVE_AUDIT.md)). Its evaluation moves to a
+pre-registered 2027 window, shared with the 168-hour interval gap: the protocol
+and forecast collector are **COMPLETED**, and the evaluation is **PENDING** until
+the window closes ([prospective weather window](PROSPECTIVE_WEATHER_WINDOW.md)). Runtime and storage estimates are planning
 ranges unless marked as measured.
 
 ## Shared protocol and acceptance gates
@@ -394,6 +397,18 @@ therefore cover none of folds 1 to 3. The report defines a fold-4 common-key
 subset (2 April to 30 June 2026) and measured storage estimates of 62 MB to
 275 MB of JSON. It recommends a prospective window shared with the 168-hour
 interval gap.
+
+### Prospective weather window status
+
+**PROTOCOL FROZEN AND COLLECTING; evaluation PENDING.** On 7 December 2026,
+`configs/prospective_weather_window.json` v1.0 pre-registered origins from
+1 January 2027 to 1 January 2028 in four quarterly folds, with a fresh EIA-930
+download no earlier than 1 March 2028 and an embargo on 2027 demand until
+then. ECMWF IFS is the primary forecast model and GFS 0.13° the secondary.
+An hourly launchd collector stores every run and logs the first poll at which
+each run was published; runs never observed use an assumed 12-hour lag. The
+comparison reuses the tuned Ridge and LightGBM selections with and without
+issued weather, and the same window tests 168-hour interval coverage.
 
 ### 168-hour interval evidence gap
 
