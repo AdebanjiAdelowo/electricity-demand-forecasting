@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "name": "prospective_weather_window",
+  "version": "1.0",
+  "frozen_utc": "2026-12-07",
+  "purpose": "Pre-registered evaluation window for Priority 4 (issue-available weather) and the 168-hour interval evidence gap.",
+  "window": {
+    "origin_start_utc": "2027-01-01T00:00:00Z",
+    "origin_end_utc": "2028-01-01T00:00:00Z",
+    "target_end_utc": "2028-01-01T00:00:00Z",
+    "folds": [
+      {
+        "id": "w1",
+        "start_utc": "2027-01-01T00:00:00Z",
+        "end_utc": "2027-04-01T00:00:00Z"
+      },
+      {
+        "id": "w2",
+        "start_utc": "2027-04-01T00:00:00Z",
+        "end_utc": "2027-07-01T00:00:00Z"
+      },
+      {
+        "id": "w3",
+        "start_utc": "2027-07-01T00:00:00Z",
+        "end_utc": "2027-10-01T00:00:00Z"
+      },
+      {
+        "id": "w4",
+        "start_utc": "2027-10-01T00:00:00Z",
+        "end_utc": "2028-01-01T00:00:00Z"
+      }
+    ],
+    "horizons": [
+      1,
+      24,
+      48,
+      168
+    ]
+  },
+  "demand": {
+    "source": "U.S. EIA Form EIA-930, Region_TEX workbook",
+    "url": "https://www.eia.gov/electricity/gridmonitor/knownissues/xls/Region_TEX.xlsx",
+    "download_not_before_utc": "2028-03-01T00:00:00Z",
+    "previous_snapshot_processed_sha256": "1e3acfa6c4070d0dc69d6a2d854964f09afc42b3291221fda646c606249ca5ab",
+    "embargo": "No EIA-930 demand with a timestamp on or after 2027-01-01 is downloaded, loaded, plotted or summarized before the single evaluation run, except automated checks that report only row counts and missing-hour counts.",
+    "repaired_targets": "excluded from scoring, as in the primary benchmark"
+  },
+  "weather": {
+    "provider": "Open-Meteo Single Runs API",
+    "single_runs_url": "https://single-runs-api.open-meteo.com/v1/forecast",
+    "metadata_url": "https://api.open-meteo.com/data/{model}/static/meta.json",
+    "licence": "CC BY 4.0, attribution 'Weather data by Open-Meteo.com'; free API used for non-commercial research, confirmed by the user on 2026-12-07",
+    "models": {
+      "ecmwf_ifs": {
+        "role": "primary",
+        "forecast_hours": 360
+      },
+      "ncep_gfs013": {
+        "role": "secondary",
+        "forecast_hours": 384
+      }
+    },
+    "run_cycle_hours": 6,
+    "variables": [
+      "temperature_2m",
+      "relative_humidity_2m",
+      "wind_speed_10m"
+    ],
+    "sites": "gridcast.config.WEATHER_POINTS: seven load-centre points with fixed weights, renormalized over present points",
+    "aggregation": "weighted site mean plus cross-site temperature minimum and maximum, converted to hour-ending means within each run",
+    "run_lengths": "ecmwf_ifs 00 and 12 UTC runs carry 360 hourly values and 06 and 18 UTC runs 144; ncep_gfs013 runs carry 384. Rows exist only for non-null values, so a target beyond a run's length uses the latest usable run that reaches it.",
+    "model_notes": "ncep_gfs025 was rejected on 2026-12-07 because the Single Runs API returned only null values for it; ncep_gfs013 returned complete runs back to the backfill start."
+  },
+  "collector": {
+    "poll_interval_minutes": 60,
+    "collection_start_utc": "2026-12-07T00:00:00Z",
+    "collection_end_utc": "2028-01-01T00:00:00Z",
+    "backfill_start_utc": "2026-05-12T06:00:00Z",
+    "backfill_max_runs_per_poll": 4,
+    "storage": "results/prospective_weather/, outside Git; raw responses gzip-compressed with the SHA-256 of the uncompressed bytes"
+  },
+  "availability": {
+    "observed": "available_at is the UTC time of the first collector poll at which the provider metadata reported the run as its latest run",
+    "assumed": "available_at is initialization plus assumed_lag_hours, used for runs never observed as latest",
+    "assumed_lag_hours": 12,
+    "latency_sensitivity_hours": [
+      6,
+      8,
+      24
+    ],
+    "primary_rule": "a run is usable at an origin if its available_at, observed where recorded and assumed otherwise, is at or before the origin",
+    "strict_rule": "secondary analysis using only observed availability",
+    "provider_reported_availability": "recorded for every poll and reported, never used as available_at"
+  },
+  "comparison": {
+    "models": {
+      "ridge": {
+        "1": "r02",
+        "24": "r03",
+        "48": "r04",
+        "168": "r04"
+      },
+      "lightgbm": {
+        "1": "l02",
+        "24": "l09",
+        "48": "l09",
+        "168": "l09"
+      }
+    },
+    "candidate_definitions": "configs/fair_model_comparison.json",
+    "candidate_definitions_sha256": "5418e81fa00a9930248d2f1a25166eed826fc139bad06f36fc54a4e3fa805d09",
+    "tuned_selection_sha256": "fbe14059ba0d6029fc0b779e7eaaa02ce0f905371767a76dd26028ce97ebf22d",
+    "regimes": {
+      "none": "the matched no-weather feature design of the tuned study",
+      "issued": "the same design plus issued-forecast temperature, humidity, wind, temperature minimum and maximum at the target hour from the latest usable run of the primary model, with gridcast.features.available_weather in issued mode"
+    },
+    "refits": "expanding: each fold refits every model on all eligible rows before the fold start; parameters stay fixed inside the fold",
+    "weather_training_rows": "issued runs from backfill_start_utc onward under the primary availability rule; earlier rows train without weather features only in the none regime",
+    "matched_keys": "(fold, origin, horizon) keys with a non-repaired target before target_end_utc and a usable primary-model run for the issued regime; both regimes are scored on identical keys",
+    "primary_metric": "MAE in MW",
+    "primary_contrast": "issued minus none MAE, per model and horizon",
+    "bootstrap": {
+      "block_days": [
+        7,
+        14,
+        28
+      ],
+      "replicates": 500,
+      "seed": 0,
+      "resampling": "paired moving blocks of UTC days within folds"
+    },
+    "decision_rule": "a weather benefit is reported for a model and horizon only if the 95% interval of the issued minus none MAE difference lies below zero at all three block lengths",
+    "secondary": [
+      "strict observed-only availability",
+      "latency sensitivity",
+      "secondary model ncep_gfs025",
+      "RMSE",
+      "season slices",
+      "nine-level pinball loss for LightGBM"
+    ],
+    "tuned_selection": "results/scratch/gridcast-closeout/vm-b7e2347/evidence/fair_campaign_20261203T233545447613Z/experiment/selection.json (outside Git)"
+  },
+  "intervals_168h": {
+    "question": "Do 168-hour 90% intervals reach nominal coverage within 2 percentage points over an unseen year?",
+    "methods": "the static conformal intervals of the October 2026 benchmark for Ridge and LightGBM in the none regime, recalibrated before each fold start, and every 168-hour policy in configs/interval_validation_selection_2026-10.json",
+    "interval_selection_sha256": "e5ed07fb6f39e2bcf4763174a73b464ad4fbe16f3d8c3d9e695a86f08071e97a",
+    "gate": "absolute difference between pooled 90% coverage and 0.90 at most 0.02, with the 14-day block bootstrap standard error reported"
+  },
+  "completeness": {
+    "minimum_issued_coverage": 0.9,
+    "rule": "if fewer than 90% of window origins at a horizon have a usable primary-model run, the weather comparison at that horizon is reported as incomplete and no benefit is claimed"
+  },
+  "amendments": "Any change after freezing requires a new version with a dated reason, made before the demand download."
+}
