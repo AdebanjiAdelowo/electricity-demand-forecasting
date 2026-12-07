@@ -6,7 +6,10 @@ Its 168-hour later-window audit is **COMPLETED** and found no verifiable
 untouched window. Priority 2 is **COMPLETED** ([results](FAIR_COMPARISON_RESULTS.md)).
 Priority 5's 24-fit no-weather neural comparison is **COMPLETED**
 ([neural comparison](NEURAL_COMPARISON.md)).
-Priorities 3 and 4 remain **PENDING**. Runtime and storage estimates are planning
+Priority 3's 61-fit SARIMAX and seasonal-smoothing comparison is **COMPLETED**
+([classical comparison](CLASSICAL_COMPARISON.md)).
+Priority 4's source audit is **COMPLETED** with a no-go for the primary folds
+([weather archive audit](WEATHER_ARCHIVE_AUDIT.md)). Runtime and storage estimates are planning
 ranges unless marked as measured.
 
 ## Shared protocol and acceptance gates
@@ -355,6 +358,42 @@ and 48 hours. At 168 hours the N-BEATS-style network had an MAE of 3,965 MW,
 between LightGBM's 3,932 MW and Ridge's 4,185 MW. Half of the fits reached
 the 20-epoch limit. The comparison is exploratory because the folds were
 inspected earlier.
+
+### Classical comparison status
+
+**COMPLETED on 6 December 2026: 61 of 61 fits, no failure.** The protocol
+`configs/classical_comparison.json` (SHA-256 `67136b1d…3f2d`) was committed in
+`de0aed5` before any scored fit. It defines six SARIMAX candidates, three double
+seasonal Holt-Winters spans and two ordinary damped Holt-Winters comparators,
+selected on the tuned study's development blocks.
+
+The run took 76 minutes on two Linux CPU threads, against a 240-minute cap,
+with a peak sampled RSS of 2,493 MiB against 3,072 MiB. All 61 agreement
+checks passed. Selection chose S6, S1, S1 and S5 for SARIMAX at 1, 24, 48 and
+168 hours, and E2 for ordinary Holt-Winters. No double seasonal candidate
+converged in all development blocks, so that family was selected by the frozen
+fallback rule. Primary fits converged in 8 of 12 SARIMAX, 4 of 12 double
+seasonal and 4 of 4 ordinary Holt-Winters cases; unconverged fits are scored
+with their flag.
+
+On matched keys, SARIMAX had MAEs of 328, 2,316, 3,250 and 4,413 MW at 1, 24,
+48 and 168 hours, against Ridge's 308, 2,251, 3,251 and 4,185 MW. Double
+seasonal Holt-Winters was the best classical model beyond 1 hour, at 2,260,
+3,205 and 4,376 MW. No classical model beat the better tuned model at any
+horizon. Ordinary Holt-Winters was worse than daily naive beyond 1 hour.
+SARIMAX 90% intervals covered 90.0% to 91.8% of targets. The comparison is
+exploratory because the folds were inspected earlier.
+
+### Weather archive status
+
+**COMPLETED as an audit; no weather-feature run.** A 217 KB sample of
+Open-Meteo Single Runs confirmed archived runs from 2 April 2026 for most
+models. ECMWF IFS runs from 14 March 2024 are labelled hindcasts, and
+historical availability times are not recorded. Authentic issued forecasts
+therefore cover none of folds 1 to 3. The report defines a fold-4 common-key
+subset (2 April to 30 June 2026) and measured storage estimates of 62 MB to
+275 MB of JSON. It recommends a prospective window shared with the 168-hour
+interval gap.
 
 ### 168-hour interval evidence gap
 
