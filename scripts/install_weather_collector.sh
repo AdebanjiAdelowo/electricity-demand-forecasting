@@ -1,5 +1,6 @@
 #!/bin/sh
 # Install (or reinstall) the hourly prospective-weather collector as a user launchd agent.
+# It polls at 20 minutes past every hour; launchd runs a time missed during sleep on wake.
 # Usage: scripts/install_weather_collector.sh [uninstall]
 set -eu
 LABEL=com.gridcast.weather-collector
@@ -31,7 +32,7 @@ cat > "$PLIST" <<PLIST
   <key>EnvironmentVariables</key>
   <dict><key>PYTHONPATH</key><string>$REPO/src</string></dict>
   <key>WorkingDirectory</key><string>$REPO</string>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>StartCalendarInterval</key><dict><key>Minute</key><integer>20</integer></dict>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>$LOGS/launchd.out.log</string>
@@ -41,4 +42,4 @@ cat > "$PLIST" <<PLIST
 PLIST
 plutil -lint "$PLIST"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "installed $LABEL: hourly, logs in $LOGS"
+echo "installed $LABEL: hourly at :20, logs in $LOGS"

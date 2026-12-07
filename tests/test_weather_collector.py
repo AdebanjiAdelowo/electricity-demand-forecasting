@@ -121,6 +121,47 @@ def test_all_null_runs_are_rejected(tmp_path):
     assert any("has no values" in x for x in wc._read_jsonl(tmp_path / "errors.jsonl")[0]["problems"])
 
 
+def test_runs_failing_checks_three_times_stop_being_retried(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T06:00:00Z")
+    get = fake_get("2026-12-07T12:00Z", null_runs={"2026-12-07T06:00"})
+    for hour in (19, 20, 21):
+        s = wc.poll(tmp_path, p, get, now=f"2026-12-07T{hour}:00Z")
+        assert s["models"]["ecmwf_ifs"]["failed"] == ["2026-12-07T06:00:00+00:00"]
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == {pd.Timestamp("2026-12-07T06:00Z")}
+    s = wc.poll(tmp_path, p, get, now="2026-12-07T22:00Z")
+    assert s["models"]["ecmwf_ifs"]["failed"] == [] and s["models"]["ecmwf_ifs"]["still_missing"] == 0
+    m = wc.status(tmp_path, p, now="2026-12-07T22:00Z")["models"]["ecmwf_ifs"]
+    assert m["unavailable"] == 1 and m["missing"] == 0
+
+
+def test_network_errors_do_not_mark_runs_unavailable(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T12:00:00Z")
+
+    def offline(url, params):
+        raise ConnectionError("no network")
+
+    for hour in (19, 20, 21):
+        wc.poll(tmp_path, p, offline, now=f"2026-12-07T{hour}:00Z")
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == set()
+    s = wc.poll(tmp_path, p, fake_get("2026-12-07T12:00Z"), now="2026-12-07T22:00Z")
+    assert s["models"]["ecmwf_ifs"]["fetched"] == ["2026-12-07T12:00:00+00:00"]
+
+
+def test_network_error_during_run_fetch_is_logged(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T12:00:00Z")
+    online = fake_get("2026-12-07T12:00Z")
+
+    def flaky(url, params):
+        if url.endswith("meta.json"):
+            return online(url, params)
+        raise ConnectionError("dropped")
+
+    s = wc.poll(tmp_path, p, flaky, now="2026-12-07T19:00Z")
+    assert s["models"]["ecmwf_ifs"]["failed"] == ["2026-12-07T12:00:00+00:00"]
+    assert "request_error" in wc._read_jsonl(tmp_path / "errors.jsonl")[0]
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == set()
+
+
 def test_availability_is_first_observed_poll_or_assumed_lag(tmp_path):
     p = small_protocol(backfill_start="2026-12-07T06:00:00Z")
     wc.poll(tmp_path, p, fake_get("2026-12-07T12:00Z"), now="2026-12-07T19:00Z")

@@ -33,6 +33,7 @@ from gridcast.features.available_weather import validate_archive
 PROTOCOL = config.ROOT / "configs" / "prospective_weather_window.json"
 OUT = config.RESULTS / "prospective_weather"
 RUN_FORMAT = "%Y%m%dT%H"
+MAX_ATTEMPTS = 3  # responses that arrive but fail checks; network errors do not count
 
 
 def load_protocol(path=PROTOCOL) -> dict:
@@ -93,6 +94,16 @@ def stored_runs(out: Path, model: str) -> list[pd.Timestamp]:
     )
 
 
+def unavailable_runs(out: Path, model: str) -> set[pd.Timestamp]:
+    """Runs whose responses arrived but failed the checks MAX_ATTEMPTS times; no longer retried."""
+    counts: dict[pd.Timestamp, int] = {}
+    for row in _read_jsonl(Path(out) / "errors.jsonl"):
+        if row.get("model") == model and "init_utc" in row and "http_status" in row:
+            init = _utc(row["init_utc"])
+            counts[init] = counts.get(init, 0) + 1
+    return {init for init, n in counts.items() if n >= MAX_ATTEMPTS}
+
+
 def expected_runs(protocol: dict, latest: pd.Timestamp) -> pd.DatetimeIndex:
     c = protocol["collector"]
     step = f"{protocol['weather']['run_cycle_hours']}h"
@@ -139,7 +150,13 @@ def check_payload(payload, protocol: dict, model: str) -> list[str]:
 
 def fetch_run(out: Path, protocol: dict, model: str, init: pd.Timestamp, get, reason: str) -> dict:
     started = _now()
-    response = get(protocol["weather"]["single_runs_url"], run_params(protocol, model, init))
+    try:
+        response = get(protocol["weather"]["single_runs_url"], run_params(protocol, model, init))
+    except Exception as exc:  # noqa: BLE001 - network failure: log and retry on a later poll
+        record = {"model": model, "init_utc": init.isoformat(), "reason": reason,
+                  "fetched_utc": started.isoformat(), "request_error": repr(exc)}
+        _append(out / "errors.jsonl", record)
+        return {**record, "stored": False}
     body = response.content
     record = {
         "model": model,
@@ -198,7 +215,7 @@ def poll(out=OUT, protocol=None, get=None, now=None) -> dict:
                     "provider_modification_utc": pd.Timestamp(meta["last_run_modification_time"], unit="s", tz="UTC").isoformat(),
                 },
             )
-            have = set(stored_runs(out, model))
+            have = set(stored_runs(out, model)) | unavailable_runs(out, model)
             missing = [t for t in reversed(expected_runs(protocol, latest)) if t not in have]
             # Newest first, so the latest run is always attempted; it does not use backfill budget.
             limit = budget + (1 if missing and missing[0] == latest else 0)
@@ -294,7 +311,8 @@ def status(out=OUT, protocol=None, now=None) -> dict:
             "observed": int((avail.availability == "observed").sum()),
             "assumed": int((avail.availability == "assumed").sum()),
             "expected_runs_to_date": len(expected),
-            "missing": len(set(expected) - set(avail.issue_time)),
+            "unavailable": len(unavailable_runs(out, model) & set(expected)),
+            "missing": len(set(expected) - set(avail.issue_time) - unavailable_runs(out, model)),
             "provider_lag_hours_median": float(np.median(lags)) if lags else None,
             "provider_lag_hours_max": float(np.max(lags)) if lags else None,
         }

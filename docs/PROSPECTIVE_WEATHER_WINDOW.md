@@ -109,8 +109,8 @@ block bootstrap standard error reported.
 
 ## Collector
 
-`gridcast.experiments.weather_collector` runs hourly as the user launchd agent
-`com.gridcast.weather-collector`. Each poll:
+`gridcast.experiments.weather_collector` runs at 20 minutes past every hour as
+the user launchd agent `com.gridcast.weather-collector`. Each poll:
 
 1. reads the metadata of both models and appends it to `availability.jsonl`
 2. fetches the latest run if it is not stored
@@ -120,12 +120,16 @@ block bootstrap standard error reported.
 Each response is checked for seven sites, the expected number of hours and
 non-null values for every variable. Usable responses are stored
 gzip-compressed with the SHA-256 of the uncompressed bytes. Failures go to
-`errors.jsonl` and are retried on later polls. A lock prevents overlapping
-polls. Collection stops on 1 January 2028.
+`errors.jsonl`. Network errors are retried on later polls without limit. A run
+whose response arrives but fails the checks three times is marked unavailable
+and no longer retried, so it cannot block backfill; `status` counts these runs
+separately. A lock prevents overlapping polls. Collection stops on 1 January
+2028.
 
-Polls run only while the Mac is awake. Runs that appear and are superseded
+Polls run only while the Mac is awake and online. A scheduled time missed
+during sleep runs as soon as the Mac wakes. Runs that appear and are superseded
 while it sleeps are backfilled later with assumed availability, and `status`
-reports how many runs are observed, assumed and missing.
+reports how many runs are observed, assumed, unavailable and missing.
 
 All output is outside Git, under `results/prospective_weather/`. The first 18
 runs averaged about 12 KB each when compressed. With backfill from May 2026 and
@@ -140,6 +144,13 @@ both models, about 4,800 runs, the full collection should stay near 60 MB.
 - Provider-reported lags from initialization to availability were 6.2 hours
   for IFS and 5.7 hours for GFS 0.13° on the first polls.
 - The first launchd poll exited cleanly.
+- The agent first used a 3,600-second interval, which launchd counts in awake
+  time only, so polls lagged by up to an hour after each sleep. It now uses a
+  fixed minute past each hour.
+- Two polls during background wake-ups without a network connection failed
+  to resolve the provider's host name; nothing was stored and the runs were
+  backfilled later.
+- The GFS 0.13° run of 30 November 2026 12 UTC returned only null values.
 
 ## Commands
 
