@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "prospective_weather_window",
-  "version": "1.0",
+  "version": "1.1",
   "frozen_utc": "2026-12-07",
   "purpose": "Pre-registered evaluation window for Priority 4 (issue-available weather) and the 168-hour interval evidence gap.",
   "window": {
@@ -72,7 +72,7 @@
     "model_notes": "ncep_gfs025 was rejected on 2026-12-07 because the Single Runs API returned only null values for it; ncep_gfs013 returned complete runs back to the backfill start."
   },
   "collector": {
-    "poll_interval_minutes": 60,
+    "poll_interval_minutes": 15,
     "collection_start_utc": "2026-12-07T00:00:00Z",
     "collection_end_utc": "2028-01-01T00:00:00Z",
     "backfill_start_utc": "2026-05-12T06:00:00Z",
@@ -150,5 +150,16 @@
     "minimum_issued_coverage": 0.9,
     "rule": "if fewer than 90% of window origins at a horizon have a usable primary-model run, the weather comparison at that horizon is reported as incomplete and no benefit is claimed"
   },
-  "amendments": "Any change after freezing requires a new version with a dated reason, made before the demand download."
+  "amendments": "Any change after freezing requires a new version with a dated reason, made before the demand download.",
+  "amendment_log": [
+    {
+      "version": "1.1",
+      "date_utc": "2026-12-12",
+      "changed": [
+        "collector.poll_interval_minutes: 60 to 15"
+      ],
+      "reason": "76 of 130 polls since 7 December found the Mac without a network connection, so publication times were observed for only 16 of 23 IFS runs and 14 of 23 GFS runs. More frequent polls record more observed times. Made before the window opened and before any 2027 demand existed; no evaluation rule changed.",
+      "previous_sha256": "0bfbc99ace9ff1130160db7ff01187c69bb607981033737b96b8e7ae31d109fa"
+    }
+  ]
 }
