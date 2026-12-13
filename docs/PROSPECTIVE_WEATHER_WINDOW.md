@@ -3,7 +3,8 @@
 | Item | Status |
 | --- | --- |
 | Protocol freeze (`configs/prospective_weather_window.json`, v1.0) | **COMPLETED** 7 December 2026 |
-| Forecast collector, tests and hourly schedule | **COMPLETED** 7 December 2026; collecting |
+| Protocol amendment v1.1: 15-minute polling | **COMPLETED** 12 December 2026 |
+| Forecast collector, tests and schedule | **COMPLETED** 7 December 2026; collecting |
 | Evaluation window, 1 January to 31 December 2027 | **PENDING**: opens 1 January 2027 |
 | Evaluation runner | **PENDING**: to be written and frozen before the demand download |
 | EIA-930 download and single evaluation run | **PENDING**: not before 1 March 2028 |
@@ -29,6 +30,10 @@ Version 1.0 of `configs/prospective_weather_window.json` was committed before
 any 2027 forecast was issued and before any 2027 demand exists. A test pins
 its SHA-256. Any change needs a new version with a dated reason, made before
 the demand download.
+
+Version 1.1, dated 12 December 2026, changes only the polling interval, from 60
+to 15 minutes. It was made before the window opened. `amendment_log` in the
+protocol records the reason and the previous hash.
 
 ### Window and demand
 
@@ -109,8 +114,8 @@ block bootstrap standard error reported.
 
 ## Collector
 
-`gridcast.experiments.weather_collector` runs hourly as the user launchd agent
-`com.gridcast.weather-collector`. Each poll:
+`gridcast.experiments.weather_collector` runs every 15 minutes as the user
+launchd agent `com.gridcast.weather-collector`. Each poll:
 
 1. reads the metadata of both models and appends it to `availability.jsonl`
 2. fetches the latest run if it is not stored
@@ -120,12 +125,17 @@ block bootstrap standard error reported.
 Each response is checked for seven sites, the expected number of hours and
 non-null values for every variable. Usable responses are stored
 gzip-compressed with the SHA-256 of the uncompressed bytes. Failures go to
-`errors.jsonl` and are retried on later polls. A lock prevents overlapping
-polls. Collection stops on 1 January 2028.
+`errors.jsonl`. If the provider cannot be reached, the poll stops after one
+request and is logged as offline. A run whose response arrives but fails the
+checks is retried after 6 hours and marked unavailable after three failures, so
+it cannot block backfill. A lock prevents overlapping polls. Collection stops
+on 1 January 2028.
 
-Polls run only while the Mac is awake. Runs that appear and are superseded
-while it sleeps are backfilled later with assumed availability, and `status`
-reports how many runs are observed, assumed and missing.
+Polls need the Mac to be awake and online. launchd merges times missed during
+sleep into one run on wake, but that can be a brief background wake without a
+network connection. Runs that appear and are superseded in the meantime are
+backfilled with assumed availability. `status` reports offline polls and how
+many runs are observed, assumed, unavailable and missing.
 
 All output is outside Git, under `results/prospective_weather/`. The first 18
 runs averaged about 12 KB each when compressed. With backfill from May 2026 and
@@ -140,6 +150,25 @@ both models, about 4,800 runs, the full collection should stay near 60 MB.
 - Provider-reported lags from initialization to availability were 6.2 hours
   for IFS and 5.7 hours for GFS 0.13° on the first polls.
 - The first launchd poll exited cleanly.
+- The agent first used a 3,600-second interval, which launchd counts in awake
+  time only, so polls lagged by up to an hour after each sleep. It now uses a
+  fixed minute past each hour.
+- Two polls during background wake-ups without a network connection failed
+  to resolve the provider's host name; nothing was stored and the runs were
+  backfilled later.
+- The GFS 0.13° run of 30 November 2026 12 UTC returned only null values.
+
+### Findings on 12 December 2026
+
+- 76 of the first 130 polls could not resolve the provider's host name,
+  including all 24 on 10 December. The fixed-minute schedule did not prevent
+  this, because background wakes used up the scheduled polls while offline.
+- Publication times were observed for 16 of 23 IFS runs and 14 of 23 GFS runs.
+  The longest observed lag was 10.6 hours, below the assumed 12 hours.
+- Seven GFS 0.13° runs had no data in the archive and were still unavailable
+  when requested again.
+- Polling every 15 minutes records more observed times while the Mac is awake.
+  It cannot help when the Mac is offline for a whole run cycle.
 
 ## Commands
 
@@ -148,7 +177,7 @@ PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector       
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector poll     # one collection cycle
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector status   # observed, assumed and missing runs
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector archive --model ecmwf_ifs [--strict]
-scripts/install_weather_collector.sh             # install or reinstall the hourly agent
+scripts/install_weather_collector.sh             # install or reinstall the agent
 scripts/install_weather_collector.sh uninstall   # remove it
 ```
 

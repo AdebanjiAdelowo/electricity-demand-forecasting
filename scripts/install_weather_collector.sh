@@ -1,5 +1,7 @@
 #!/bin/sh
-# Install (or reinstall) the hourly prospective-weather collector as a user launchd agent.
+# Install (or reinstall) the prospective-weather collector as a user launchd agent.
+# It polls every 15 minutes (:05, :20, :35, :50). launchd merges times missed during sleep into
+# one run on wake, which can be a brief background wake without a network connection.
 # Usage: scripts/install_weather_collector.sh [uninstall]
 set -eu
 LABEL=com.gridcast.weather-collector
@@ -31,7 +33,13 @@ cat > "$PLIST" <<PLIST
   <key>EnvironmentVariables</key>
   <dict><key>PYTHONPATH</key><string>$REPO/src</string></dict>
   <key>WorkingDirectory</key><string>$REPO</string>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Minute</key><integer>20</integer></dict>
+    <dict><key>Minute</key><integer>35</integer></dict>
+    <dict><key>Minute</key><integer>50</integer></dict>
+  </array>
   <key>RunAtLoad</key><true/>
   <key>ProcessType</key><string>Background</string>
   <key>StandardOutPath</key><string>$LOGS/launchd.out.log</string>
@@ -41,4 +49,4 @@ cat > "$PLIST" <<PLIST
 PLIST
 plutil -lint "$PLIST"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "installed $LABEL: hourly, logs in $LOGS"
+echo "installed $LABEL: every 15 minutes, logs in $LOGS"

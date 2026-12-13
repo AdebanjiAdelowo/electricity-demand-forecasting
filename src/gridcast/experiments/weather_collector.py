@@ -1,4 +1,4 @@
-"""Hourly collector of issued Open-Meteo forecast runs for the prospective window.
+"""Collector of issued Open-Meteo forecast runs for the prospective window.
 
 Each ``poll`` reads the provider's metadata for every protocol model, appends
 what it saw to ``availability.jsonl`` and stores any run it does not yet hold,
@@ -33,6 +33,8 @@ from gridcast.features.available_weather import validate_archive
 PROTOCOL = config.ROOT / "configs" / "prospective_weather_window.json"
 OUT = config.RESULTS / "prospective_weather"
 RUN_FORMAT = "%Y%m%dT%H"
+MAX_ATTEMPTS = 3  # responses that arrive but fail checks; network errors do not count
+RETRY_HOURS = 6  # wait between attempts at a run that failed its checks
 
 
 def load_protocol(path=PROTOCOL) -> dict:
@@ -93,6 +95,27 @@ def stored_runs(out: Path, model: str) -> list[pd.Timestamp]:
     )
 
 
+def failed_checks(out: Path, model: str) -> dict[pd.Timestamp, list[pd.Timestamp]]:
+    """Times at which each run's response arrived but failed the checks."""
+    failures: dict[pd.Timestamp, list[pd.Timestamp]] = {}
+    for row in _read_jsonl(Path(out) / "errors.jsonl"):
+        if row.get("model") == model and "init_utc" in row and "http_status" in row:
+            failures.setdefault(_utc(row["init_utc"]), []).append(_utc(row.get("poll_utc", row["fetched_utc"])))
+    return failures
+
+
+def unavailable_runs(out: Path, model: str) -> set[pd.Timestamp]:
+    """Runs whose responses arrived but failed the checks MAX_ATTEMPTS times; no longer retried."""
+    return {init for init, times in failed_checks(out, model).items() if len(times) >= MAX_ATTEMPTS}
+
+
+def is_offline(exc: Exception) -> bool:
+    """Whether the host could not be reached at all, as opposed to a slow or bad response."""
+    import requests
+
+    return isinstance(exc, (ConnectionError, requests.exceptions.ConnectionError))
+
+
 def expected_runs(protocol: dict, latest: pd.Timestamp) -> pd.DatetimeIndex:
     c = protocol["collector"]
     step = f"{protocol['weather']['run_cycle_hours']}h"
@@ -137,14 +160,21 @@ def check_payload(payload, protocol: dict, model: str) -> list[str]:
     return problems
 
 
-def fetch_run(out: Path, protocol: dict, model: str, init: pd.Timestamp, get, reason: str) -> dict:
+def fetch_run(out: Path, protocol: dict, model: str, init: pd.Timestamp, get, reason: str, now: pd.Timestamp) -> dict:
     started = _now()
-    response = get(protocol["weather"]["single_runs_url"], run_params(protocol, model, init))
+    try:
+        response = get(protocol["weather"]["single_runs_url"], run_params(protocol, model, init))
+    except Exception as exc:  # noqa: BLE001 - network failure: log and retry on a later poll
+        record = {"model": model, "init_utc": init.isoformat(), "reason": reason,
+                  "poll_utc": now.isoformat(), "fetched_utc": started.isoformat(), "request_error": repr(exc)}
+        _append(out / "errors.jsonl", record)
+        return {**record, "stored": False}
     body = response.content
     record = {
         "model": model,
         "init_utc": init.isoformat(),
         "reason": reason,
+        "poll_utc": now.isoformat(),
         "fetched_utc": started.isoformat(),
         "http_status": response.status_code,
         "bytes": len(body),
@@ -184,6 +214,9 @@ def poll(out=OUT, protocol=None, get=None, now=None) -> dict:
                 meta = get(protocol["weather"]["metadata_url"].format(model=model), {}).json()
                 latest = pd.Timestamp(meta["last_run_initialisation_time"], unit="s", tz="UTC")
             except Exception as exc:  # noqa: BLE001 - record any metadata failure and continue
+                if is_offline(exc):
+                    summary.update(status="offline", offline_error=repr(exc))
+                    break
                 _append(out / "errors.jsonl", {"poll_utc": now.isoformat(), "model": model, "metadata_error": repr(exc)})
                 result["metadata_error"] = repr(exc)
                 summary["models"][model] = result
@@ -198,13 +231,16 @@ def poll(out=OUT, protocol=None, get=None, now=None) -> dict:
                     "provider_modification_utc": pd.Timestamp(meta["last_run_modification_time"], unit="s", tz="UTC").isoformat(),
                 },
             )
-            have = set(stored_runs(out, model))
+            have = set(stored_runs(out, model)) | unavailable_runs(out, model)
             missing = [t for t in reversed(expected_runs(protocol, latest)) if t not in have]
+            recent = now - pd.Timedelta(hours=RETRY_HOURS)
+            waiting = {t for t, times in failed_checks(out, model).items() if max(times) > recent}
+            due = [t for t in missing if t not in waiting]
             # Newest first, so the latest run is always attempted; it does not use backfill budget.
-            limit = budget + (1 if missing and missing[0] == latest else 0)
-            for init in missing[:limit]:
+            limit = budget + (1 if due and due[0] == latest else 0)
+            for init in due[:limit]:
                 reason = "latest" if init == latest else "backfill"
-                record = fetch_run(out, protocol, model, init, get, reason)
+                record = fetch_run(out, protocol, model, init, get, reason, now)
                 result["fetched" if record["stored"] else "failed"].append(init.isoformat())
             result["latest_init_utc"] = latest.isoformat()
             result["still_missing"] = max(0, len(missing) - len(result["fetched"]))
@@ -276,6 +312,11 @@ def status(out=OUT, protocol=None, now=None) -> dict:
     report = {
         "now_utc": now.isoformat(),
         "polls": len(polls),
+        "offline_polls": sum(
+            p.get("status") == "offline"
+            or any("NameResolutionError" in m.get("metadata_error", "") for m in p["models"].values())
+            for p in polls
+        ),
         "last_poll_utc": polls[-1]["poll_utc"] if polls else None,
         "errors": len(_read_jsonl(out / "errors.jsonl")),
         "bytes_on_disk": sum(p.stat().st_size for p in (out / "runs").rglob("*.json.gz")) if (out / "runs").exists() else 0,
@@ -294,7 +335,8 @@ def status(out=OUT, protocol=None, now=None) -> dict:
             "observed": int((avail.availability == "observed").sum()),
             "assumed": int((avail.availability == "assumed").sum()),
             "expected_runs_to_date": len(expected),
-            "missing": len(set(expected) - set(avail.issue_time)),
+            "unavailable": len(unavailable_runs(out, model) & set(expected)),
+            "missing": len(set(expected) - set(avail.issue_time) - unavailable_runs(out, model)),
             "provider_lag_hours_median": float(np.median(lags)) if lags else None,
             "provider_lag_hours_max": float(np.max(lags)) if lags else None,
         }

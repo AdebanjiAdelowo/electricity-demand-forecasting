@@ -56,7 +56,7 @@ def fake_get(latest, bad_runs=(), calls=None, null_runs=()):
     return get
 
 
-PROTOCOL_SHA256 = "0bfbc99ace9ff1130160db7ff01187c69bb607981033737b96b8e7ae31d109fa"
+PROTOCOL_SHA256 = "1e06f46019a7ad3cd32629f0971bafc9c37f359787284913bde4c5624f4369b3"
 
 
 def test_protocol_is_frozen():
@@ -119,6 +119,71 @@ def test_all_null_runs_are_rejected(tmp_path):
     s = wc.poll(tmp_path, p, fake_get("2026-12-07T12:00Z", null_runs={"2026-12-07T12:00"}), now="2026-12-07T19:00Z")
     assert s["models"]["ecmwf_ifs"]["failed"] == ["2026-12-07T12:00:00+00:00"]
     assert any("has no values" in x for x in wc._read_jsonl(tmp_path / "errors.jsonl")[0]["problems"])
+
+
+def test_runs_failing_checks_are_retried_six_hours_apart_three_times(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T06:00:00Z")
+    get = fake_get("2026-12-07T12:00Z", null_runs={"2026-12-07T06:00"})
+    bad = ["2026-12-07T06:00:00+00:00"]
+
+    def failed(now):
+        return wc.poll(tmp_path, p, get, now=now)["models"]["ecmwf_ifs"]["failed"]
+
+    assert failed("2026-12-07T19:00Z") == bad
+    assert failed("2026-12-07T19:15Z") == []  # waiting, so a short gap does not use up attempts
+    assert wc.status(tmp_path, p, now="2026-12-07T19:15Z")["models"]["ecmwf_ifs"]["missing"] == 1
+    assert failed("2026-12-08T01:00Z") == bad
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == set()
+    assert failed("2026-12-08T07:00Z") == bad
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == {pd.Timestamp("2026-12-07T06:00Z")}
+    assert failed("2026-12-08T13:00Z") == []
+    m = wc.status(tmp_path, p, now="2026-12-07T22:00Z")["models"]["ecmwf_ifs"]
+    assert m["unavailable"] == 1 and m["missing"] == 0
+
+
+def test_offline_poll_stops_after_one_request(tmp_path):
+    import requests
+
+    calls = []
+
+    def offline(url, params):
+        calls.append(url)
+        raise requests.exceptions.ConnectionError("cannot resolve host")
+
+    p = small_protocol()
+    p["weather"]["models"]["ncep_gfs013"] = {"role": "secondary", "forecast_hours": 24}
+    s = wc.poll(tmp_path, p, offline, now="2026-12-07T19:00Z")
+    assert s["status"] == "offline" and len(calls) == 1
+    report = wc.status(tmp_path, p, now="2026-12-07T19:00Z")
+    assert report["offline_polls"] == 1 and report["errors"] == 0
+
+
+def test_network_errors_do_not_mark_runs_unavailable(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T12:00:00Z")
+
+    def offline(url, params):
+        raise ConnectionError("no network")
+
+    for hour in (19, 20, 21):
+        wc.poll(tmp_path, p, offline, now=f"2026-12-07T{hour}:00Z")
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == set()
+    s = wc.poll(tmp_path, p, fake_get("2026-12-07T12:00Z"), now="2026-12-07T22:00Z")
+    assert s["models"]["ecmwf_ifs"]["fetched"] == ["2026-12-07T12:00:00+00:00"]
+
+
+def test_network_error_during_run_fetch_is_logged(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T12:00:00Z")
+    online = fake_get("2026-12-07T12:00Z")
+
+    def flaky(url, params):
+        if url.endswith("meta.json"):
+            return online(url, params)
+        raise ConnectionError("dropped")
+
+    s = wc.poll(tmp_path, p, flaky, now="2026-12-07T19:00Z")
+    assert s["models"]["ecmwf_ifs"]["failed"] == ["2026-12-07T12:00:00+00:00"]
+    assert "request_error" in wc._read_jsonl(tmp_path / "errors.jsonl")[0]
+    assert wc.unavailable_runs(tmp_path, "ecmwf_ifs") == set()
 
 
 def test_availability_is_first_observed_poll_or_assumed_lag(tmp_path):
