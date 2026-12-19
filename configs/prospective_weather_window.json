@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "name": "prospective_weather_window",
-  "version": "1.1",
+  "version": "1.2",
   "frozen_utc": "2026-12-07",
   "purpose": "Pre-registered evaluation window for Priority 4 (issue-available weather) and the 168-hour interval evidence gap.",
   "window": {
@@ -80,7 +80,7 @@
     "storage": "results/prospective_weather/, outside Git; raw responses gzip-compressed with the SHA-256 of the uncompressed bytes"
   },
   "availability": {
-    "observed": "available_at is the UTC time of the first collector poll at which the provider metadata reported the run as its latest run",
+    "observed": "available_at is the UTC time of the first poll, by the collector or by the cloud availability logger, at which the provider metadata reported the run as its latest run",
     "assumed": "available_at is initialization plus assumed_lag_hours, used for runs never observed as latest",
     "assumed_lag_hours": 12,
     "latency_sensitivity_hours": [
@@ -90,7 +90,15 @@
     ],
     "primary_rule": "a run is usable at an origin if its available_at, observed where recorded and assumed otherwise, is at or before the origin",
     "strict_rule": "secondary analysis using only observed availability",
-    "provider_reported_availability": "recorded for every poll and reported, never used as available_at"
+    "provider_reported_availability": "recorded for every poll and reported, never used as available_at",
+    "cloud_logger": {
+      "workflow": ".github/workflows/weather-availability-log.yml",
+      "script": "scripts/log_weather_availability.py",
+      "branch": "weather-availability-log",
+      "schedule_utc": "minutes 7, 22, 37 and 52 of every hour; GitHub may start runs late or skip them",
+      "records": "provider metadata only, in the collector's availability.jsonl format; forecasts are still downloaded by the collector",
+      "observed_by": "each observed run records whether its first poll was by the collector or the cloud logger"
+    }
   },
   "comparison": {
     "models": {
@@ -160,6 +168,16 @@
       ],
       "reason": "76 of 130 polls since 7 December found the Mac without a network connection, so publication times were observed for only 16 of 23 IFS runs and 14 of 23 GFS runs. More frequent polls record more observed times. Made before the window opened and before any 2027 demand existed; no evaluation rule changed.",
       "previous_sha256": "0bfbc99ace9ff1130160db7ff01187c69bb607981033737b96b8e7ae31d109fa"
+    },
+    {
+      "version": "1.2",
+      "date_utc": "2026-12-19",
+      "changed": [
+        "availability.observed: first poll by the collector or the cloud availability logger",
+        "availability.cloud_logger added"
+      ],
+      "reason": "From 12 to 18 December, publication times were observed for 22 of 27 runs per model. Most misses were 18 UTC runs, published around 00 to 03 UTC while the Mac slept. A GitHub Actions job polling the same metadata every 15 minutes observes them without depending on the Mac. Made before the window opened and before any 2027 demand existed; the assumed lag and every evaluation rule are unchanged.",
+      "previous_sha256": "1e06f46019a7ad3cd32629f0971bafc9c37f359787284913bde4c5624f4369b3"
     }
   ]
 }

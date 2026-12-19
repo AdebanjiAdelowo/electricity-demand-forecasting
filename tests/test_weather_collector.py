@@ -2,6 +2,7 @@ import copy
 import gzip
 import hashlib
 import json
+from datetime import UTC
 
 import pandas as pd
 import pytest
@@ -56,7 +57,7 @@ def fake_get(latest, bad_runs=(), calls=None, null_runs=()):
     return get
 
 
-PROTOCOL_SHA256 = "1e06f46019a7ad3cd32629f0971bafc9c37f359787284913bde4c5624f4369b3"
+PROTOCOL_SHA256 = "9bf6edb3dd4ec726870b99962c8ece13008b25a5a076c8eee098aa2d5e991e60"
 
 
 def test_protocol_is_frozen():
@@ -236,3 +237,77 @@ def test_status_counts_missing_runs(tmp_path):
     m = report["models"]["ecmwf_ifs"]
     assert m["stored_runs"] == 3 and m["observed"] == 1 and m["assumed"] == 2
     assert m["provider_lag_hours_median"] == 6.0
+
+
+def _cloud_row(poll, latest, model="ecmwf_ifs"):
+    return {"poll_utc": poll, "model": model, "source": "github-actions", "latest_init_utc": latest}
+
+
+def test_cloud_polls_count_as_observed_when_earlier(tmp_path):
+    p = small_protocol(backfill_start="2026-12-07T06:00:00Z")
+    wc.poll(tmp_path, p, fake_get("2026-12-07T12:00Z"), now="2026-12-07T19:00Z")
+    rows = [
+        _cloud_row("2026-12-07T13:07:00+00:00", "2026-12-07T06:00:00+00:00"),  # collector never saw 06 as latest
+        _cloud_row("2026-12-07T19:30:00+00:00", "2026-12-07T12:00:00+00:00"),  # later than the collector's poll
+        {"poll_utc": "2026-12-07T13:22:00+00:00", "model": "ecmwf_ifs", "metadata_error": "timeout"},
+    ]
+    (tmp_path / wc.CLOUD_LOG).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    a = wc.availability(tmp_path, p, "ecmwf_ifs").set_index("issue_time")
+    six, noon = a.loc[pd.Timestamp("2026-12-07T06:00Z")], a.loc[pd.Timestamp("2026-12-07T12:00Z")]
+    assert (six.availability, six.observed_by, six.available_at) == ("observed", "cloud", pd.Timestamp("2026-12-07T13:07Z"))
+    assert (noon.observed_by, noon.available_at) == ("collector", pd.Timestamp("2026-12-07T19:00Z"))
+    report = wc.status(tmp_path, p, now="2026-12-07T21:22Z")
+    assert report["models"]["ecmwf_ifs"]["observed_first_by_cloud"] == 1
+    assert report["cloud_log"]["rows"] == 3 and report["cloud_log"]["hours_since_last_poll"] == 8.0
+
+
+def _load_logger():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("log_weather_availability", config.ROOT / "scripts" / "log_weather_availability.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_cloud_logger_writes_collector_format_and_keeps_errors(tmp_path):
+    from datetime import datetime
+
+    logger = _load_logger()
+    t = int(pd.Timestamp("2026-12-19T00:00Z").timestamp())
+
+    def fetch(url):
+        if "ncep" in url:
+            raise OSError("unreachable")
+        return {"last_run_initialisation_time": t, "last_run_availability_time": t + 23400, "last_run_modification_time": t + 23400}
+
+    now = datetime(2026, 12, 19, 8, 52, tzinfo=UTC)
+    rows = logger.log_once(tmp_path, fetch=fetch, now=now)
+    written = wc._read_jsonl(tmp_path / "availability" / "2026-12-19.jsonl")
+    assert written == rows and [r["model"] for r in rows] == list(PROTOCOL["weather"]["models"])
+    assert rows[0]["latest_init_utc"] == "2026-12-19T00:00:00+00:00"
+    assert "metadata_error" in rows[1] and "latest_init_utc" not in rows[1]
+    assert wc.first_seen(tmp_path, "ecmwf_ifs") == {}  # the raw log is read only after sync-cloud
+
+
+def test_sync_cloud_copies_the_log_branch(tmp_path):
+    import subprocess
+
+    def git(repo, *args):
+        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+    remote, local = tmp_path / "remote", tmp_path / "local"
+    for repo in (remote, local):
+        repo.mkdir()
+        git(repo, "init", "-q")
+    git(remote, "checkout", "-q", "--orphan", "weather-availability-log")
+    (remote / "availability").mkdir()
+    for day, poll in (("2027-01-02", "2027-01-02T00:07:00+00:00"), ("2027-01-01", "2027-01-01T23:52:00+00:00")):
+        (remote / "availability" / f"{day}.jsonl").write_text(json.dumps(_cloud_row(poll, "2027-01-01T18:00:00+00:00")) + "\n")
+    git(remote, "add", "availability")
+    git(remote, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "log")
+    git(local, "remote", "add", "origin", str(remote))
+    out = tmp_path / "out"
+    assert wc.sync_cloud(out, PROTOCOL, repo=local) == {"files": 2, "rows": 2, "last_poll_utc": "2027-01-02T00:07:00+00:00"}
+    seen = wc.first_seen(out, "ecmwf_ifs")
+    assert seen == {pd.Timestamp("2027-01-01T18:00Z"): (pd.Timestamp("2027-01-01T23:52Z"), "cloud")}
