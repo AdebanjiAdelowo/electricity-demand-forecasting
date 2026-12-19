@@ -4,6 +4,7 @@
 | --- | --- |
 | Protocol freeze (`configs/prospective_weather_window.json`, v1.0) | **COMPLETED** 7 December 2026 |
 | Protocol amendment v1.1: 15-minute polling | **COMPLETED** 12 December 2026 |
+| Protocol amendment v1.2: cloud availability logger | **COMPLETED** 19 December 2026; runs once merged into `main` |
 | Forecast collector, tests and schedule | **COMPLETED** 7 December 2026; collecting |
 | Evaluation window, 1 January to 31 December 2027 | **PENDING**: opens 1 January 2027 |
 | Evaluation runner | **PENDING**: to be written and frozen before the demand download |
@@ -34,6 +35,11 @@ the demand download.
 Version 1.1, dated 12 December 2026, changes only the polling interval, from 60
 to 15 minutes. It was made before the window opened. `amendment_log` in the
 protocol records the reason and the previous hash.
+
+Version 1.2, dated 19 December 2026, adds a second observer of publication
+times: polls by the cloud availability logger count as observations, and the
+earliest poll by either observer sets `available_at`. The assumed lag and every
+evaluation rule are unchanged.
 
 ### Window and demand
 
@@ -137,6 +143,32 @@ network connection. Runs that appear and are superseded in the meantime are
 backfilled with assumed availability. `status` reports offline polls and how
 many runs are observed, assumed, unavailable and missing.
 
+### Cloud availability logger
+
+To observe runs published while the Mac sleeps, the GitHub Actions workflow
+`.github/workflows/weather-availability-log.yml` runs
+`scripts/log_weather_availability.py` at minutes 7, 22, 37 and 52 of every hour.
+It makes the same two metadata requests as a collector poll, downloads no
+forecasts, and commits one row per model to `availability/<date>.jsonl` on the
+orphan branch `weather-availability-log`. Failed requests are kept as rows
+with `metadata_error`.
+
+`sync-cloud` fetches that branch and copies its rows to
+`results/prospective_weather/cloud_availability.jsonl`. `availability` then
+uses the earliest poll by either observer and records which one it was in
+`observed_by`. `status` reports the number of cloud rows, the time since the
+last one, and how many runs the cloud logger saw first.
+
+Limits:
+
+- Scheduled workflows run only from the default branch, so the logger starts
+  once it is merged into `main`.
+- GitHub may start scheduled runs late or skip them under load. Each row keeps
+  the real request time, so a late run only delays the observation.
+- GitHub disables scheduled workflows in a public repository after 60 days
+  without repository activity. Whether the logger's own commits count is not
+  verified, so check `hours_since_last_poll` in `status` after syncing.
+
 All output is outside Git, under `results/prospective_weather/`. The first 18
 runs averaged about 12 KB each when compressed. With backfill from May 2026 and
 both models, about 4,800 runs, the full collection should stay near 60 MB.
@@ -170,12 +202,23 @@ both models, about 4,800 runs, the full collection should stay near 60 MB.
 - Polling every 15 minutes records more observed times while the Mac is awake.
   It cannot help when the Mac is offline for a whole run cycle.
 
+### Findings on 19 December 2026
+
+- Backfill was complete: 883 of 884 IFS runs and 871 of 884 GFS runs were
+  stored, the rest unavailable at the provider. The archive was about 21 MB.
+- From 12 to 18 December, publication times were observed for 22 of 27 runs
+  per model. Four of the five IFS misses were 18 UTC runs, published around
+  00 to 03 UTC while the Mac slept. This led to the cloud logger.
+- Over half of each day's polls since 14 December were offline background
+  wakes.
+
 ## Commands
 
 ```sh
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector          # plan, no network
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector poll     # one collection cycle
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector status   # observed, assumed and missing runs
+PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector sync-cloud   # copy the cloud logger's rows
 PYTHONPATH=src .venv/bin/python -m gridcast.experiments.weather_collector archive --model ecmwf_ifs [--strict]
 scripts/install_weather_collector.sh             # install or reinstall the agent
 scripts/install_weather_collector.sh uninstall   # remove it
@@ -183,9 +226,11 @@ scripts/install_weather_collector.sh uninstall   # remove it
 
 ## Before the evaluation run
 
-- Check `status` regularly. Missed runs reduce observed coverage but not
+- Run `sync-cloud`, then `status`, regularly. Missed runs reduce observed coverage but not
   completeness, because the archive keeps runs.
 - Write the evaluation runner and freeze it in a protocol amendment, using only
   pre-2027 demand for its tests.
+- Run `sync-cloud` once more after the window closes, before building the
+  archive.
 - After 1 March 2028, download the workbook, record its hashes and run the
   evaluation once.

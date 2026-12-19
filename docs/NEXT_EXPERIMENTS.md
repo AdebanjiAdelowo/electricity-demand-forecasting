@@ -405,7 +405,8 @@ interval gap.
 1 January 2027 to 1 January 2028 in four quarterly folds, with a fresh EIA-930
 download no earlier than 1 March 2028 and an embargo on 2027 demand until
 then. ECMWF IFS is the primary forecast model and GFS 0.13° the secondary.
-A launchd collector, polling every 15 minutes since protocol v1.1, stores every run and logs the first poll at which
+A launchd collector, polling every 15 minutes since protocol v1.1, stores every
+run. It and a GitHub Actions logger added in v1.2 record the first poll at which
 each run was published; runs never observed use an assumed 12-hour lag. The
 comparison reuses the tuned Ridge and LightGBM selections with and without
 issued weather, and the same window tests 168-hour interval coverage.

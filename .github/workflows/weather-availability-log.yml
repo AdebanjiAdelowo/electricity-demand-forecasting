@@ -1,0 +1,52 @@
+# Logs which Open-Meteo run is latest every 15 minutes, so publication times for
+# the prospective weather window are observed even while the collector's Mac is
+# asleep. Rows go to the orphan branch weather-availability-log, never to main.
+# GitHub may start scheduled runs late or skip them under load; each row keeps
+# the actual request time.
+name: weather-availability-log
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: weather-availability-log
+  cancel-in-progress: false
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            configs/prospective_weather_window.json
+            scripts/log_weather_availability.py
+          sparse-checkout-cone-mode: false
+      - name: Check out the log branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads "$url" weather-availability-log >/dev/null; then
+            git clone -q --depth 1 --branch weather-availability-log "$url" log
+          else
+            git init -q -b weather-availability-log log
+            git -C log remote add origin "$url"
+          fi
+      - name: Record the latest runs
+        run: python3 scripts/log_weather_availability.py --log-dir log
+      - name: Commit and push
+        working-directory: log
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add availability
+          git commit -q -m "Log latest runs at $(date -u +%Y-%m-%dT%H:%MZ)"
+          for attempt in 1 2 3; do
+            git push -q origin HEAD:weather-availability-log && exit 0
+            git pull -q --rebase origin weather-availability-log
+          done
+          exit 1

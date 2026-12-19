@@ -6,10 +6,11 @@ newest first, then backfills missed runs. Raw responses are kept gzip-compressed
 with the SHA-256 of the uncompressed bytes. A run's publication time is never
 taken from the provider: it is the first poll at which the metadata reported
 the run as latest (``observed``), or initialization plus the protocol's
-assumed lag (``assumed``).
+assumed lag (``assumed``). Polls by the cloud availability logger count too,
+once ``sync-cloud`` has copied its log into ``cloud_availability.jsonl``.
 
-Commands: ``plan`` (default, no network), ``poll``, ``status`` and
-``archive --model``. Rules are frozen in ``configs/prospective_weather_window.json``.
+Commands: ``plan`` (default, no network), ``poll``, ``status``, ``sync-cloud``
+and ``archive --model``. Rules are frozen in ``configs/prospective_weather_window.json``.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import fcntl
 import gzip
 import hashlib
 import json
+import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -35,6 +37,7 @@ OUT = config.RESULTS / "prospective_weather"
 RUN_FORMAT = "%Y%m%dT%H"
 MAX_ATTEMPTS = 3  # responses that arrive but fail checks; network errors do not count
 RETRY_HOURS = 6  # wait between attempts at a run that failed its checks
+CLOUD_LOG = "cloud_availability.jsonl"
 
 
 def load_protocol(path=PROTOCOL) -> dict:
@@ -249,26 +252,54 @@ def poll(out=OUT, protocol=None, get=None, now=None) -> dict:
     return summary
 
 
+def sync_cloud(out=OUT, protocol=None, repo=config.ROOT, remote="origin") -> dict:
+    """Copy the cloud logger's rows from its Git branch into ``cloud_availability.jsonl``."""
+    protocol = protocol or load_protocol()
+    branch = protocol["availability"]["cloud_logger"]["branch"]
+    ref = f"refs/gridcast/{branch}"
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout
+
+    git("fetch", "-q", remote, f"+refs/heads/{branch}:{ref}")
+    names = sorted(n for n in git("ls-tree", "-r", "--name-only", ref, "availability/").split() if n.endswith(".jsonl"))
+    text = "".join(git("show", f"{ref}:{n}") for n in names)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    evidence.atomic_write(out / CLOUD_LOG, lambda p: p.write_text(text))
+    rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+    return {"files": len(names), "rows": len(rows), "last_poll_utc": rows[-1]["poll_utc"] if rows else None}
+
+
+def first_seen(out: Path, model: str) -> dict[pd.Timestamp, tuple[pd.Timestamp, str]]:
+    """Earliest poll, by the collector or the cloud logger, that reported each run as latest."""
+    seen: dict[pd.Timestamp, tuple[pd.Timestamp, str]] = {}
+    for name, by in (("availability.jsonl", "collector"), (CLOUD_LOG, "cloud")):
+        for row in _read_jsonl(Path(out) / name):
+            if row.get("model") == model and "latest_init_utc" in row:
+                init, poll_time = _utc(row["latest_init_utc"]), _utc(row["poll_utc"])
+                if init not in seen or poll_time < seen[init][0]:
+                    seen[init] = (poll_time, by)
+    return seen
+
+
 def availability(out=OUT, protocol=None, model: str = "ecmwf_ifs", lag_hours=None) -> pd.DataFrame:
-    """Per stored run: initialization, available_at and whether it was observed or assumed."""
+    """Per stored run: initialization, available_at, whether it was observed or assumed, and by whom."""
     protocol = protocol or load_protocol()
     lag = protocol["availability"]["assumed_lag_hours"] if lag_hours is None else lag_hours
-    seen = {}
-    for row in _read_jsonl(Path(out) / "availability.jsonl"):
-        if row["model"] == model:
-            init, poll_time = _utc(row["latest_init_utc"]), _utc(row["poll_utc"])
-            seen[init] = min(seen.get(init, poll_time), poll_time)
+    seen = first_seen(out, model)
     rows = []
     for init in stored_runs(out, model):
-        observed = seen.get(init)
+        observed, by = seen.get(init, (None, None))
         rows.append(
             {
                 "issue_time": init,
                 "available_at": observed if observed is not None else init + pd.Timedelta(hours=lag),
                 "availability": "observed" if observed is not None else "assumed",
+                "observed_by": by,
             }
         )
-    return pd.DataFrame(rows, columns=["issue_time", "available_at", "availability"])
+    return pd.DataFrame(rows, columns=["issue_time", "available_at", "availability", "observed_by"])
 
 
 def _run_frame(path: Path, protocol: dict) -> pd.DataFrame:
@@ -322,6 +353,12 @@ def status(out=OUT, protocol=None, now=None) -> dict:
         "bytes_on_disk": sum(p.stat().st_size for p in (out / "runs").rglob("*.json.gz")) if (out / "runs").exists() else 0,
         "models": {},
     }
+    cloud = _read_jsonl(out / CLOUD_LOG)
+    report["cloud_log"] = {
+        "rows": len(cloud),
+        "last_poll_utc": cloud[-1]["poll_utc"] if cloud else None,
+        "hours_since_last_poll": round((now - _utc(cloud[-1]["poll_utc"])).total_seconds() / 3600, 1) if cloud else None,
+    }
     for model in protocol["weather"]["models"]:
         avail = availability(out, protocol, model)
         expected = expected_runs(protocol, now.floor("6h") - pd.Timedelta(hours=6))
@@ -334,6 +371,7 @@ def status(out=OUT, protocol=None, now=None) -> dict:
             "stored_runs": len(avail),
             "observed": int((avail.availability == "observed").sum()),
             "assumed": int((avail.availability == "assumed").sum()),
+            "observed_first_by_cloud": int((avail.observed_by == "cloud").sum()),
             "expected_runs_to_date": len(expected),
             "unavailable": len(unavailable_runs(out, model) & set(expected)),
             "missing": len(set(expected) - set(avail.issue_time) - unavailable_runs(out, model)),
@@ -351,6 +389,8 @@ def main(argv=None):
     p.add_argument("--out", default=str(OUT))
     s = sub.add_parser("status")
     s.add_argument("--out", default=str(OUT))
+    c = sub.add_parser("sync-cloud")
+    c.add_argument("--out", default=str(OUT))
     a = sub.add_parser("archive")
     a.add_argument("--out", default=str(OUT))
     a.add_argument("--model", default="ecmwf_ifs")
@@ -368,6 +408,8 @@ def main(argv=None):
         }
     elif args.command == "poll":
         result = poll(args.out, protocol)
+    elif args.command == "sync-cloud":
+        result = sync_cloud(args.out, protocol)
     elif args.command == "status":
         result = status(args.out, protocol)
     else:

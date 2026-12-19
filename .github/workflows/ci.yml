@@ -1,6 +1,8 @@
 name: ci
 on:
   push:
+    branches-ignore:
+      - weather-availability-log
   pull_request:
 
 jobs:
